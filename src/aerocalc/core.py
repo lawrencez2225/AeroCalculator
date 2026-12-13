@@ -133,7 +133,7 @@ def now():
 
 
 def tr(s, lang):
-    if not isinstance(s, str) or "|" not in s:
+    if not isinstance(s, str) or "|" not in s or s.startswith("|"):
         return s
     return s.split("|", 1)[int(lang == "en")]
 

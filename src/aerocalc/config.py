@@ -192,6 +192,9 @@ def schema(module):
             f("twist", "翼尖扭转|Tip twist", -1., "°", -45, 45),
             option("study", "求解方式|Study", "alpha", {"alpha": "攻角扫描|Angle sweep", "cl": "指定升力|Target CL"}),
             *alpha, target, f("beta", "侧滑角|Sideslip", 0., "°", -90, 90, advanced=True),
+            option("viscous", "型阻模型|Profile drag model", False, {
+                False: "指定系数|Prescribed CD", True: "XFOIL 逐条带|XFOIL strips"}),
+            f("re_ref", "参考弦长雷诺数|Reference chord Re", 1.e6, "", 1000, 1e10),
             f("profile_drag", "型阻系数|Profile drag", 0.008, "CD", 0, 1, advanced=True),
             f("nx", "弦向面板|Chordwise panels", 12, "", 2, 60, advanced=True),
             f("ny", "展向面板|Spanwise panels", 24, "", 2, 100, advanced=True)]
@@ -212,6 +215,10 @@ def schema(module):
 
 
 def visible(module, key, params):
+    if module == "wing" and key in ("viscous", "re_ref"):
+        return key == "viscous" or params["viscous"]
+    if key == "profile_drag" and params.get("viscous"):
+        return False
     if module == "wing" and "wing_data" in params:
         return False
     if module == "airfoil" and "coordinates" in params and key == "naca":

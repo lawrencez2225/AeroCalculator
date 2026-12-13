@@ -73,24 +73,31 @@ def executable_run(exe, folder, commands, run, timeout=75):
 
 class Points:
     """Resume only confirmed results with matching binary, input and file hashes."""
-    def __init__(self, run, name, config):
+    def __init__(self, run, name, config, prefix="point"):
         self.run = run
         self.exe = solver(name)
         identity = {"solver": name, "sha256": file_hash(self.exe)}
         run.result.setdefault("solvers", {})[name] = identity["sha256"]
         self.key = digest([__version__, identity, config])
         self.reused = 0
+        self.prefix = prefix
 
     def get(self, index, compute):
         self.run.check()
-        base = self.run.root / f"point-{index:04d}"
+        base = self.run.root / f"{self.prefix}-{index:04d}"
         marker = base / "complete.json"
         if marker.is_file():
-            record = read(marker)
+            try:
+                record = read(marker)
+            except (OSError, ValueError):
+                record = {}
+            if not isinstance(record, dict) or not isinstance(record.get("hashes"), dict):
+                record = {}
             folder = record.get("folder", "")
             if (record.get("key") == self.key and re.fullmatch(r"[0-9a-f]{12}", folder)
-                and record.get("hashes") and all(
-                    Path(k).name == k and (base / folder / k).is_file()
+                and "point.json" in record.get("hashes", {}) and all(
+                    not Path(k).is_absolute() and ".." not in Path(k).parts and (base / folder / k).is_file()
+                    and (base / folder / k).resolve().is_relative_to(base.resolve())
                     and file_hash(base / folder / k) == v for k, v in record["hashes"].items())):
                 self.reused += 1
                 return read(base / folder / "point.json")
@@ -99,7 +106,8 @@ class Points:
         output = compute(self.exe, case)
         write(case / "point.json", output)
         write(marker, {"key": self.key, "folder": case.name,
-                       "hashes": {p.name: file_hash(p) for p in case.iterdir() if p.is_file()}})
+                       "hashes": {p.relative_to(case).as_posix(): file_hash(p)
+                                  for p in case.rglob("*") if p.is_file()}})
         return output
 
 
@@ -131,8 +139,13 @@ def section_point(exe, folder, params, angle, reynolds, mach, target, run):
         raise ValueError("PRESSURE_PANEL_MISMATCH")
     bl = read_boundary_layer(folder / "bl_sequence_0001.txt", panels)
     evidence = [trust.surface_evidence(surface) for surface in trust.split_surfaces(bl)]
-    verdict, reasons = trust.point_verdict(evidence=trust.worst_surface(*evidence))
+    checks = [trust.point_verdict(evidence=v) for v in evidence]
+    verdict = max((v for v, _ in checks), key=("ok","unchecked","suspect","invalid").index)
+    reasons = [f"{side}: {reason}" for side, (_, why) in zip(("upper", "lower"), checks)
+               for reason in why]
     row = rows[0]
+    if row["CD"] <= 0 or not all(math.isfinite(row[k]) for k in ("alpha", "CL", "CD", "CM")):
+        raise ValueError("INVALID_POLAR_COEFFICIENT")
     row.update(Re=reynolds, Mach=mach, **{"L/D": row["CL"]/row["CD"] if row["CD"] > 0 else None},
                status=verdict, reason=", ".join(reasons),
                upper_separated=evidence[0]["separated_fraction"],
@@ -185,13 +198,16 @@ def airfoil(p, run):
     run.table("polar", rows)
     run.table("pressure", pressures)
     run.table("boundary_layer", boundary)
-    selected = valid[0] if len(valid) == 1 else max(valid, key=lambda r: r["L/D"] or -math.inf)
-    run.metric("有效点|Valid points", f"{len(valid)} / {len(rows)}")
+    reliable = [r for r in valid if r["status"] == "ok"]
+    selected = max(reliable, key=lambda r: r["L/D"]) if reliable else valid[0]
+    run.metric("收敛点|Converged", f"{len(valid)} / {len(rows)}")
     run.metric("升力系数|Lift coefficient", selected["CL"], "CL")
     run.metric("阻力系数|Drag coefficient", selected["CD"], "CD")
     run.metric("升阻比|Lift / drag", selected["L/D"])
-    if len(valid) > 1:
-        run.note(f"摘要取有效点中升阻比最高的一点，α = {selected['alpha']}°。|Summary uses the highest L/D among solved points at α = {selected['alpha']}°.")
+    if not reliable:
+        run.warn("所有收敛点均有诊断警告，摘要仅展示首个收敛点。|All solved points are flagged. Summary shows the first one for inspection.")
+    elif len(valid) > 1:
+        run.note(f"摘要取诊断通过点中升阻比最高的一点，α = {selected['alpha']}°。|Summary uses the highest L/D among unflagged points at α = {selected['alpha']}°.")
     key = {"mach": "Mach", "re": "Re"}.get(kind, "alpha")
     xlabel = "α (°)" if key == "alpha" else key
     for field, title in (("CL", "升力曲线|Lift curve"), ("CD", "阻力曲线|Drag curve"),
@@ -279,11 +295,14 @@ def wing_point(exe, folder, config, case, run):
 
 def wing(p, run):
     config = validate_wing(wing_config(p))
+    if p["viscous"]:
+        config["profile_drag"] = 0.0
     work = Points(run, "avl", config)
     cases, derivatives, loads = [], [], []
     series = []
     for i, case in enumerate(config["cases"]):
-        run.progress(i/len(config["cases"]), f"AVL   {i+1} / {len(config['cases'])}")
+        run.progress((.12 if p["viscous"] else 1.)*i/len(config["cases"]),
+                     f"AVL   {i+1} / {len(config['cases'])}")
         try:
             point = work.get(i, lambda exe, folder: wing_point(exe, folder, config, case, run))
         except (ValueError, OSError, TimeoutError) as exc:
@@ -306,14 +325,21 @@ def wing(p, run):
     run.result["resumed"] = work.reused
     run.metric("升力系数|Lift coefficient", summary["CLtot"], "CL")
     run.metric("诱导阻力|Induced drag", summary["CDind"], "CDi")
-    run.metric("型阻估算|Profile estimate", summary["CDvis"], "CDv")
-    run.metric("总阻力|Total drag", summary["CDtot"], "CD")
-    run.note(f"摘要为第 {summary['point']} 个工况。型阻为输入的参考面积系数，AVL 薄升力面模型不预测失速。|Case {summary['point']} shown. Profile drag is a prescribed reference-area coefficient. AVL does not predict stall.")
+    run.note(f"摘要为第 {summary['point']} 个工况。AVL 薄升力面模型不预测失速。|Case {summary['point']} shown. AVL does not predict stall.")
+    if p["viscous"]:
+        from .viscous import integrate
+        run.result["resumed"] += integrate(config, p["re_ref"], cases, loads, run)
+        total, profile = "CD_total", "CD_profile"
+    else:
+        total, profile = "CDtot", "CDvis"
+        run.note("型阻使用指定的参考面积系数。|Profile drag uses the prescribed reference-area coefficient.")
+    run.metric("型阻估算|Profile estimate", summary[profile], "CDv")
+    run.metric("总阻力|Total drag", summary[total], "CD")
     run.table("wing", cases)
     run.table("strips", loads)
     run.table("derivatives", derivatives)
     run.lines("展向载荷|Spanwise load", "y (m)", "c · Cl (m)", *series)
     for label, columns in (("升力系数|Lift coefficient", ["CLtot"]),
-                           ("阻力分解|Drag components", ["CDtot", "CDind", "CDvis"])):
+                           ("阻力分解|Drag components", [total, "CDind", profile])):
         run.lines(label, "α (°)", columns[0], *[[c, [r.get("Alpha") for r in cases],
                   [r.get(c) for r in cases]] for c in columns])

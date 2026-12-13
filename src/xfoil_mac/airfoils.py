@@ -32,7 +32,7 @@ DATABASE_URL = (
 )
 
 DATABASE_SHA256 = (
-    "5a17e5400322d7d1b0171554cee3764bcf34aa2cc349e0e4e95aeafe5062fda7"
+    "001878ca79f8700d2163a7065133eed17128750afeff635ab1abde00f3a6f633"
 )
 """Checksum of the archive this project was tested against.
 
