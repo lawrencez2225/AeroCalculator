@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import os
 import sys
 import traceback
 
@@ -9,6 +10,8 @@ from .core import setup_environment
 
 
 def main():
+    if "--self-test" in sys.argv:
+        os.environ["AEROCALCULATOR_TEST_OFFLINE"]="1"
     root=setup_environment()
     def hook(kind,value,tb):
         with (root/"desktop.log").open("a",encoding="utf-8") as f:

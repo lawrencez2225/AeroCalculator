@@ -1,0 +1,118 @@
+name: Desktop packages
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+permissions:
+  contents: read
+concurrency:
+  group: packaging-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15]
+    timeout-minutes: 55
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: 1
+      PYTHONPATH: src
+      QT_QPA_PLATFORM: offscreen
+      MPLBACKEND: Agg
+      AEROCALCULATOR_TEST_OFFLINE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+      - name: Test numerical models
+        run: python -m pytest -q
+      - name: Install freeze tooling
+        run: |
+          python -m pip install --only-binary=:all: -r packaging/requirements-build.txt
+      - name: Locate the per-user installer compiler
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (!(Test-Path -LiteralPath "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
+            choco install nsis --no-progress -y
+          }
+      - name: Freeze and create packages
+        run: python packaging/package.py
+      - name: Exercise installed artifacts in Chinese paths
+        run: python packaging/accept.py
+      - name: Keep test evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proof-${{ runner.os }}
+          path: |
+            build/proof
+            build/freeze/*/warn-*.txt
+          if-no-files-found: ignore
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-${{ runner.os }}
+          path: release/*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Archive repository and checksum-verified Qt sources
+        run: python packaging/source.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-Source
+          path: release/*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  verify:
+    needs: [source, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packages-*
+          path: release
+          merge-multiple: true
+      - name: Verify complete release set and source identity
+        run: |
+          python packaging/check_assets.py "$GITHUB_SHA"
+          cd release
+          sha256sum -c SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          du -h *
+      - name: Publish verified prerelease on matching tag only
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(PYTHONPATH=src python -c 'import aerocalc; print(aerocalc.__version__)')
+          test "v$VERSION" = "$GITHUB_REF_NAME"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease \
+            --title "AeroCalculator $GITHUB_REF_NAME" --notes-file docs/RELEASE.md release/*

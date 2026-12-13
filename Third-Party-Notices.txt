@@ -1,0 +1,69 @@
+AeroCalculator 0.1.0-beta.1
+Copyright 2026 lawrencez2225 and contributors. GPL-3.0-only.
+No warranty. This program is for education and preliminary engineering analysis.
+
+The distribution includes the complete applicable notices in its licenses
+directory, with exact package versions in installed-versions.txt. The Windows
+directory is _internal/licenses. For macOS open the application's package
+contents and see Contents/Resources/licenses. The corresponding source archive
+AeroCalculator-Source.tar.gz is offered on the same GitHub release page
+https://github.com/lawrencez2225/AeroCalculator/releases/tag/v0.1.0-beta.1
+It contains the build scripts and the full solver and interface sources.
+See docs/SOURCES.md, native/README.md and docs/BUILD.md.
+
+XFOIL Designer by lawrencez2225. The adapted Apache-2.0 work retains its source
+notices, Apache license, and XFOIL-Designer-NOTICE.txt. Original project
+https://github.com/lawrencez2225/XFOIL-Designer-Public
+
+The integrated Gas Turbine calculations are an author-provided snapshot.
+The new interface and changes in this repository use GPL-3.0-only.
+
+XFOIL 6.996 by Mark Drela. AVL 3.40b by Mark Drela and Harold Youngren.
+Xplot11 by Harold Youngren and Mark Drela. See the source headers, GPL-2.0.txt
+and Library-GPL-2.0.txt. The combined programs use the GPLv3 option. EISPACK
+routines retain the attributions from the upstream package.
+https://web.mit.edu/drela/Public/web/xfoil/
+https://web.mit.edu/drela/Public/web/avl/
+GNU Fortran runtime and libgcc, Free Software Foundation. GPLv3 with GCC
+Runtime Library Exception 3.1. See GCC-exception-3.1.txt and
+https://gcc.gnu.org/releases.html
+MinGW-w64 Windows runtime contributions are subject to their original
+per-component terms. See https://www.mingw-w64.org/license/
+
+Qt, Qt for Python (PySide6 Essentials), Shiboken 6.12.1
+Copyright The Qt Company Ltd. and other contributors. The program links
+dynamically to unmodified open-source Qt libraries. LGPLv3 and GPLv3
+components are used under compatible open-source terms. Retain the license
+texts and notices. Users may inspect, debug, replace or rebuild the libraries
+and relink this program with a compatible modified version. No application
+signature check prevents this. For a modified macOS copy apply ad-hoc signing
+again as described in docs/BUILD.md. Corresponding Qt sources and their
+third-party notices accompany the source distribution. Direct upstream copies
+https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/
+https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.1-src/
+
+CPython 3.12, Python Software Foundation and contributors. PSF license.
+https://www.python.org/downloads/source/
+PyInstaller bootloader, GPL-2.0-or-later with the PyInstaller exception.
+https://pyinstaller.org/en/stable/license.html
+https://github.com/pyinstaller/pyinstaller/tree/v6.22.3
+
+Scientific and rendering libraries
+Cantera 3.2.0, BSD-3-Clause. https://cantera.org/
+CoolProp 8.0.0, MIT. https://coolprop.org/
+NumPy and pandas, BSD. https://numpy.org/ and https://pandas.pydata.org/
+Matplotlib, Matplotlib license. https://matplotlib.org/
+Plotly.py and Plotly.js, MIT. https://plotly.com/python/
+Pillow, HPND. https://python-pillow.org/
+Additional package, BLAS, font and component notices are included alongside
+this file. Exact PyPI release pages are in installed-versions.txt.
+
+Optional user downloads are not redistributed in the application.
+UIUC Airfoil Coordinates Database, Michael S. Selig, University of Illinois.
+https://m-selig.ae.illinois.edu/ads/coord_database.html
+The verified archive retrieved 13 December 2026 contains 1673 DAT entries.
+SHA-256 001878ca79f8700d2163a7065133eed17128750afeff635ab1abde00f3a6f633
+Stanford HyChem Jet-A A2 NOx skeletal mechanism. Review original terms and
+citation guidance at https://web.stanford.edu/group/haiwanglab/HyChem/pages/download_cantera.html
+SHA-256 5618ae19b95d7f82a8814ddde5f7f00fcceb8f2f980372f993246efbb76aeeaa
+Follow each data provider's attribution requirements for published results.

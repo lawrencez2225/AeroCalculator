@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import socket
 import tempfile
 import time
 from typing import Callable
@@ -30,6 +31,12 @@ def home() -> Path:
 
 def setup_environment() -> Path:
     # Must run before Qt, matplotlib, subprocess workers and the mechanism loader.
+    if os.environ.get("AEROCALCULATOR_TEST_OFFLINE")=="1":
+        def block_network(event,args):
+            if (event=="socket.connect" and args[0].family in (socket.AF_INET,socket.AF_INET6)
+                    or event in ("socket.getaddrinfo","urllib.Request")):
+                raise RuntimeError("Unexpected network access during the offline acceptance run")
+        sys.addaudithook(block_network)
     path = home()
     path.mkdir(exist_ok=True, parents=True)
     os.environ["AEROCALCULATOR_HOME"] = str(path)
