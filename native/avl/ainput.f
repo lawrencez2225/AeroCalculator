@@ -1,5 +1,6 @@
 C***********************************************************************
 C    Module:  ainput.f
+C    AeroCalculator 2026-12-13: correct NACA4 forward OML and join.
 C
 C    Copyright (C) 2002 Mark Drela, Harold Youngren
 C
@@ -673,11 +674,11 @@ C
 cc#ifdef USE_CPOML
 c...      lower/upper coordinates (for oml)
           IF(XF .LT. P) THEN
-            ZF = C * (2*P*XF - 1)*XF / P**2
+            ZF = C * (2*P - XF)*XF / P**2
           ELSEIF(XF .GT. P) THEN
             ZF = C * ((1 - 2*P) + (2*P - XF)*XF) / (1-P)**2
           ELSE
-            ZF = 0
+            ZF = C
           ENDIF
           TH = ATAN(SLP)
           XLASEC(I,ISEC) = XF + 0.5*THK*SIN(TH)

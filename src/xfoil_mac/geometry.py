@@ -6,8 +6,18 @@ previews.
 from __future__ import annotations
 
 import math
+import re
 from pathlib import Path
 
+
+def valid_naca4(code: str, *, thin: bool = False) -> bool:
+    """XFOIL needs finite thickness. AVL can also represent a thin plate.
+
+    A nonzero camber at x/c=0 would displace the nose off the chord line.
+    """
+    return bool(isinstance(code, str) and re.fullmatch(r"[0-9]{4}", code)
+                and (code[0] == "0" or code[1] != "0")
+                and (thin or code[2:] != "00"))
 
 
 def load_coordinates(path: Path) -> list[tuple[float, float]]:

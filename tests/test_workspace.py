@@ -66,6 +66,19 @@ def test_interrupted_running_cancelled_and_failed(project):
     assert restored.runs[1]["state"] == "complete"
 
 
+def test_same_inputs_select_exact_historical_run(project):
+    queue = TaskQueue(project)
+    a, b = queue.add("flow"), queue.add("flow")
+    drain(queue)
+    assert project.active_result("flow") == b
+    project.selected_runs["flow"] = a["id"]
+    project.save()
+    loaded = Project.load(project.lib,project.path)
+    assert loaded.active_result("flow") == a
+    loaded.values["flow"]["mach"] = .25
+    assert loaded.active_result("flow") is None
+
+
 def test_guard_manually_modified_parameters_and_paths(project):
     doc = read(project.path)
     write(project.path, doc | {"data":"../abc"})
@@ -91,3 +104,32 @@ def test_native_and_legacy_import(tmp_path):
     assert old.read_bytes() == original
     write(tmp_path/"result.json", {"module":"cycle", "inputs":defaults("cycle")})
     assert import_parameters(tmp_path/"result.json") == ("cycle", defaults("cycle"))
+
+
+def test_embedded_sections_are_portable_across_processes(project, tmp_path):
+    from aerocalc.aero import section_profile, section_text
+    model = read(Path("examples/wing.json"))
+    model["cases"] = [{"alpha": 0}]
+    dat = tmp_path/"翼段 2412.dat"
+    dat.write_text(section_text(section_profile({"naca":"2412"})),encoding="ascii")
+    for section in model["surfaces"][0]["sections"]:
+        del section["naca"]
+        section["twist"] = 0
+        section["airfoil"] = dat.name
+    path = tmp_path/"外部翼段.json"
+    write(path, model)
+    key, inputs = import_parameters(path)
+    values = defaults(key) | inputs
+    project.values[key] = values
+    assert str(tmp_path) not in str(values)
+    dat.unlink()
+    q = TaskQueue(project)
+    task = q.add(key)
+    drain(q)
+    assert task["state"] == "complete", task["error"]
+    result = project.result(task)
+    assert result["tables"]["wing"][0]["CLtot"] > .12  # camber from file
+    reopened = Project.load(project.lib, project.path)
+    assert reopened.values[key] == values and reopened.result(reopened.latest(key)) == result
+    with pytest.raises(ValueError):
+        validate("wing", {"wing_data":model})  # no external paths in projects

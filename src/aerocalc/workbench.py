@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QStackedWidget,QSplitter,QSizePolicy
 
 from .config import MODULES
-from .forms import ParameterPane, EXPLAIN
+from .forms import ParameterPane, EXPLAIN, advanced_text
 from .widgets import label,box,button,scroll,divider
 from .plots import Grid
 from .results import ResultPanel,geometry_widget,local_time
@@ -46,7 +46,7 @@ class Workbench(QWidget):
         self.result_view=None
         self.drawing=None
         self.form=None
-        self.task=window.project.latest(key)
+        self.task=window.project.active_result(key)
         if not self.task and self.step==2:
             self.step=window.steps[key]=0
         layout=QVBoxLayout(self)
@@ -142,6 +142,8 @@ class Workbench(QWidget):
 
     def build_visual(self):
         w,col=box("paper",margin=12,gap=5)
+        if not self.pro and (summary:=advanced_text(self.key,self.p,self.lang)):
+            col.addWidget(label(summary,"accent",True))
         self.stack=QStackedWidget()
         self.intro,inner=box(gap=8)
         self.info=label("","muted",True)
@@ -193,7 +195,7 @@ class Workbench(QWidget):
         self.run_button.setEnabled(valid)
         if hasattr(self,"next_button"):
             self.next_button.setEnabled(valid)
-        latest=self.window.project.latest(self.key) if valid else None
+        latest=self.window.project.active_result(self.key) if valid else None
         if hasattr(self,"result_step"):
             self.result_step.setEnabled(bool(latest))
         self.export_button.setEnabled(bool(latest))

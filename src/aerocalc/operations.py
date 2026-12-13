@@ -166,7 +166,7 @@ class Commands:
         if not self.view:
             return
         self.check_inputs(self.view)
-        task=self.project.latest(self.view)
+        task=self.project.active_result(self.view)
         if not task:
             raise ValueError(self.t("请先计算当前参数。|Run the active inputs first."))
         panel=self.page.result_view
@@ -219,11 +219,11 @@ class Commands:
         self.drafts[key].clear()
         self.steps[key]=2 if task["state"]=="complete" else 0
         self.project.selected=key
+        if task["state"]=="complete":
+            self.project.selected_runs[key]=task["id"]
         self.view=key
         self.changed()
         self.rebuild(False)
-        if task["state"]=="complete" and self.page.result_view and self.page.task["id"]!=task["id"]:
-            self.page.show_result(task)
         self.notify(self.t("已恢复算例|Case restored")+" · "+task["id"][:7])
 
     def run_task(self):

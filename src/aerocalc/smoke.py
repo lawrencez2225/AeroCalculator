@@ -146,6 +146,22 @@ def run(out):
         compare.show()
         events()
         compare.close()
+        # A repeated run has the same inputs. History, display and export
+        # must still select the exact run that the user chose.
+        w.run_task()
+        finish()
+        require(project.latest("flow")["id"]!=pair[1]["id"],"No duplicate run")
+        w.restore(pair[1])
+        w.switch_language()
+        w.set_mode(True)
+        require(w.page.result_view.task["id"]==pair[1]["id"],"History selection changed")
+        original_picker=w.pick_save
+        w.pick_save=lambda *_:out/"历史 run.json"
+        w.do_export("json")
+        w.pick_save=original_picker
+        require(read(out/"历史 run.json")==project.result(pair[1]),"Wrong historical export")
+        w.switch_language()
+        w.set_mode(False)
         for dialog in (History(w),Resources(w)):
             dialog.show()
             events()
@@ -174,6 +190,7 @@ def run(out):
         cloned=project.save_as(out/"保存 copy"/"project.aero")
         reopened=Project.load(project.lib,cloned.path)
         require(project.values==reopened.values,"Parameter round trip")
+        require(reopened.active_result("flow")["id"]==pair[1]["id"],"History selection lost")
         require(digest(reopened.result(reopened.latest("airfoil")))==digest(results["airfoil"]),"Result round trip")
         w.close()
         events()

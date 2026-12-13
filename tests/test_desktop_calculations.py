@@ -86,3 +86,36 @@ def test_cycle_map_and_strict_missing_points(tmp_path):
     assert len(rows)==441 and 0 < sum(r["valid"] for r in rows) < 441
     assert all(r["valid"] == (r["efficiency_pct"] is not None) for r in rows)
     json.dumps(result,allow_nan=False)
+
+
+def test_naca_edge_cases_and_avl_dimensions(tmp_path):
+    from aerocalc.config import validate
+    for key in ("airfoil", "wing"):
+        with pytest.raises(ValueError):
+            validate(key, {"naca":"2012"})
+    for key, options in [("airfoil", {}), ("wing", {"viscous":True})]:
+        with pytest.raises(ValueError):
+            validate(key, {"naca":"0000", **options})
+    assert validate("wing", {"naca":"0000"})["naca"]=="0000"
+    config = read(Path("examples/wing.json"))
+    s = config["surfaces"][0]
+    s.update(chord_panels=2, span_panels=126)
+    config["surfaces"].append(s)
+    with pytest.raises(ValueError,match="500 strips"):
+        validate("wing", {"wing_data":config})
+    config["surfaces"].pop()
+    section = s["sections"][0]
+    del section["naca"]
+    section["coordinates"] = section_profile({"naca":"0012"},151).tolist()
+    with pytest.raises(ValueError,match="300"):
+        validate("wing", {"wing_data":config})
+
+
+def test_avl_does_not_accept_a_silent_section_substitution(tmp_path,monkeypatch):
+    from aerocalc import aero
+    def fallback(exe,folder,*args):
+        (folder/"solver.log").write_text("**   Using default zero-camber airfoil")
+    monkeypatch.setattr(aero,"executable_run",fallback)
+    wing = import_wing(Path("examples/wing.json"))
+    with pytest.raises(ValueError,match="AVL_SECTION_NOT_LOADED"):
+        aero.wing_point(None,tmp_path,wing,wing["cases"][0],Run(tmp_path))

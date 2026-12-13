@@ -55,8 +55,9 @@ def exercise(exe,name,portable=False,deep=False):
             for f in out.glob("*.png"):
                 shutil.copyfile(f,evidence/f.name)
             shutil.copyfile(out/"smoke.json",evidence/"smoke.json")
-        for path in TEST.rglob("desktop.log"):
-            print(path.read_text(encoding="utf-8")[-5500:],flush=True)
+        for failure in ("desktop.log","failure.log"):
+            for path in TEST.rglob(failure):
+                print(path.read_text(encoding="utf-8")[-5500:],flush=True)
     check(report["ok"] and report["frozen"],"Packaged smoke tests failed")
     check(Path(report["solvers"]).resolve().is_relative_to(
           exe.parent.resolve() if WINDOWS else exe.parents[2].resolve()),"External solver directory")

@@ -6,6 +6,7 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -103,7 +104,20 @@ class Points:
                 return read(base / folder / "point.json")
         case = base / uuid4().hex[:12]
         case.mkdir(parents=True)
-        output = compute(self.exe, case)
+        # GNU Fortran on Windows can silently fail to open AFILE when
+        # CWD + section filename reaches MAX_PATH. Keep all I/O together
+        # in a short app-owned scratch folder, including nested strip solves.
+        if os.name == "nt" and len(str(case.absolute()).encode("utf-16-le")) // 2 >= 218:
+            with tempfile.TemporaryDirectory(prefix="ac-") as temp:
+                scratch = Path(temp)
+                if len(temp.encode("utf-16-le")) // 2 >= 218:
+                    raise ValueError("求解器临时路径过长，请将应用移至较短路径。|Solver scratch path is too long.")
+                try:
+                    output = compute(self.exe, scratch)
+                finally:
+                    shutil.copytree(scratch, case, dirs_exist_ok=True)
+        else:
+            output = compute(self.exe, case)
         write(case / "point.json", output)
         write(marker, {"key": self.key, "folder": case.name,
                        "hashes": {p.relative_to(case).as_posix(): file_hash(p)
@@ -268,26 +282,15 @@ def import_wing(path):
 
 
 def validate_wing(config):
-    # A saved project may embed geometry, never paths to files on this machine.
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        for i, surface in enumerate(config["surfaces"]):
-            for j, section in enumerate(surface["sections"]):
-                if "airfoil" in section:
-                    raise ValueError("Import external sections using Import Wing")
-                if "coordinates" in section:
-                    points = checked_section(section.pop("coordinates"))
-                    name = f"section{i}_{j}.dat"
-                    (root / name).write_text(section_text(points), encoding="ascii")
-                    section["airfoil"] = name
-        write(root / "wing.json", config)
-        return import_wing(root / "wing.json")
+    return avl.check_wing(copy.deepcopy(config))
 
 
 def wing_point(exe, folder, config, case, run):
     text = avl.geometry_text(config, folder)
     (folder / "wing.avl").write_text(text, encoding="utf-8")
     executable_run(exe, folder, avl.wing_commands(config, case), run)
+    if "using default zero-camber airfoil" in (folder/"solver.log").read_text(errors="replace").lower():
+        raise ValueError("AVL_SECTION_NOT_LOADED")
     totals = avl.parse_values((folder/"totals.txt").read_text(errors="replace"))
     stability = avl.parse_values((folder/"stability.txt").read_text(errors="replace"))
     strips = avl.parse_strips((folder/"strips.txt").read_text(errors="replace"), config)

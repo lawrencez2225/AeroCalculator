@@ -79,6 +79,15 @@ def advanced_changes(key, params):
     return [f for f in schema(key) if f.advanced and params[f.key]!=f.default and visible(key,f.key,params)]
 
 
+def advanced_text(key, params, lang):
+    changed=advanced_changes(key,params)
+    if not changed:
+        return ""
+    return tr("高级参数已生效|Active advanced settings",lang)+"  ·  "+", ".join(
+        tr(f.label,lang)+" "+fmt(f.options[params[f.key]] if f.options else params[f.key],lang)
+        +(" "+f.unit if f.unit else "") for f in changed)
+
+
 class ParameterPane(QWidget):
     edited=Signal()
 
@@ -180,11 +189,9 @@ class ParameterPane(QWidget):
         self.show_changes()
 
     def show_changes(self):
-        changed=advanced_changes(self.key,self.params)
-        self.changed_settings.setVisible(bool(changed))
-        self.changed_settings.setText(self.t("已生效|Active")+"  ·  "+", ".join(
-            self.t(f.label)+" "+fmt(f.options[self.params[f.key]] if f.options else self.params[f.key],self.lang)
-            for f in changed))
+        text=advanced_text(self.key,self.params,self.lang)
+        self.changed_settings.setVisible(bool(text))
+        self.changed_settings.setText(text)
 
     def select(self,f,i):
         self.params[f.key]=list(f.options)[i]

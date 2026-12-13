@@ -70,6 +70,7 @@ class Project:
         self.title = title
         self.values = {k:defaults(k) for k in MODULES}
         self.runs = []
+        self.selected_runs = {}
         self.selected = "airfoil"
         self.data_name = "runs-" + uuid4().hex
         self.content_id = None
@@ -119,6 +120,11 @@ class Project:
             if item["state"] in ("queued","running"):
                 item["state"] = "interrupted"
             obj.runs.append(item)
+        for key, ident in document.get("selected_runs", {}).items():
+            if key not in MODULES or not any(t["id"] == ident and t["module"] == key
+                                             and t["state"] == "complete" for t in obj.runs):
+                raise ValueError("Invalid selected run")
+            obj.selected_runs[key] = ident
         lib.index(obj)
         return obj
 
@@ -127,7 +133,7 @@ class Project:
             raise RuntimeError("工程已在别处修改，请另存。|The project changed on disk. Save a copy.")
         write(self.path, {"schema":"aerocalculator","version":1,"title":self.title,
                           "parameters":self.values,"data":self.data_name,
-                          "selected":self.selected,"runs":self.runs})
+                          "selected":self.selected,"runs":self.runs,"selected_runs":self.selected_runs})
         self.content_id = file_hash(self.path)
         self.lib.index(self)
 
@@ -141,6 +147,7 @@ class Project:
         clone.values = copy.deepcopy(self.values)
         clone.runs = copy.deepcopy(self.runs)
         clone.selected = self.selected
+        clone.selected_runs = self.selected_runs.copy()
         if self.data.exists():
             if self.data.is_symlink() or any(p.is_symlink() or p.is_junction() for p in self.data.rglob("*")):
                 raise ValueError("Cannot copy linked data")
@@ -174,6 +181,17 @@ class Project:
     def latest(self, key, matching=True):
         return next((r for r in reversed(self.runs) if r["module"] == key and r["state"] == "complete"
                      and (not matching or r["inputs"] == self.values[key])), None)
+
+    def active_result(self, key):
+        """Use the same run for the visible result and all exports, including after a reload."""
+        ident = self.selected_runs.get(key)
+        if ident:
+            for task in reversed(self.runs):
+                if task["id"] == ident and task["module"] == key and task["state"] == "complete":
+                    if task["inputs"] == self.values[key]:
+                        return task
+                    break
+        return self.latest(key)
 
 
 def _worker(task, directory, sender, cancel):
@@ -280,6 +298,8 @@ class TaskQueue:
             task["state"] = event[0]
             if event[0] == "complete":
                 task["summary"],task["hash"] = event[1:]
+                if self.project.values[task["module"]] == task["inputs"]:
+                    self.project.selected_runs[task["module"]] = task["id"]
             elif event[0] == "failed":
                 task["error"] = event[1]
             self.project.save()

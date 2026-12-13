@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 from .data import atomic_text, positive_finite, sha256_file
-from .geometry import inspect_points, load_coordinates
+from .geometry import inspect_points, load_coordinates, valid_naca4
 
 
 def _number(value, name, positive=False):
@@ -25,6 +25,16 @@ def _number(value, name, positive=False):
 
 def load_wing(path: Path) -> dict:
     config = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(config, dict):
+        raise ValueError("Invalid wing model")
+    config.setdefault("name", path.stem)
+    return check_wing(config, path.parent)
+
+
+def check_wing(config: dict, model_folder: Path | None = None) -> dict:
+    """Resolve DAT references only during explicit import, never on project load."""
+    if not isinstance(config, dict):
+        raise ValueError("Invalid wing model")
     allowed = {
         "name",
         "mach",
@@ -37,7 +47,7 @@ def load_wing(path: Path) -> dict:
         raise ValueError(
             f"Unknown wing settings: {sorted(set(config)-allowed)}"
         )
-    config.setdefault("name", path.stem)
+    config.setdefault("name", "Wing")
     config.setdefault("mach", 0.0)
     config.setdefault("profile_drag", 0.0)
     if (
@@ -63,7 +73,7 @@ def load_wing(path: Path) -> dict:
     surfaces = config.get("surfaces", [])
     if not isinstance(surfaces, list) or not surfaces:
         raise ValueError("At least one surface is required")
-    vortices = 0
+    vortices = strips = surface_count = 0
     for surface in surfaces:
         if set(surface) - {
             "name",
@@ -92,11 +102,18 @@ def load_wing(path: Path) -> dict:
             * surface["span_panels"]
             * (2 if surface["mirror"] else 1)
         )
+        count = 2 if surface["mirror"] else 1
+        surface_count += count
+        strips += count * surface["span_panels"]
+        # NVMAX, NSMAX and NFMAX are compile-time bounds in AVL.INC.
+        if strips > 500 or surface_count > 100:
+            raise ValueError("AVL supports at most 500 strips and 100 surfaces including mirrors")
         sections = surface.get("sections", [])
-        if not isinstance(sections, list) or len(sections) < 2:
-            raise ValueError("Each surface needs at least two sections")
+        if not isinstance(sections, list) or not 2 <= len(sections) <= 500:
+            raise ValueError("Each surface needs between 2 and 500 sections")
         locations = []
         for section in sections:
+            profile_key = "airfoil" if model_folder is not None else "coordinates"
             if set(section) - {
                 "x",
                 "y",
@@ -104,7 +121,7 @@ def load_wing(path: Path) -> dict:
                 "chord",
                 "twist",
                 "naca",
-                "airfoil",
+                profile_key,
             }:
                 raise ValueError("Unknown section setting")
             for key in ("x", "y", "z", "chord"):
@@ -116,29 +133,40 @@ def load_wing(path: Path) -> dict:
                 raise ValueError(
                     "Mirrored surfaces use the nonnegative y half only"
                 )
-            if ("naca" in section) == ("airfoil" in section):
+            if ("naca" in section) == (profile_key in section):
                 raise ValueError(
                     "Each section needs exactly one naca or airfoil"
                 )
-            if "naca" in section and not re.fullmatch(
-                r"\d{4}", str(section["naca"])
-            ):
+            if "naca" in section and not valid_naca4(str(section["naca"]), thin=True):
                 raise ValueError(
                     "AVL NACA sections require a four-digit string"
                 )
-            if "airfoil" in section:
-                source = (path.parent / section["airfoil"]).resolve()
-                if not source.is_relative_to(path.parent.resolve()) or source.suffix.lower() != ".dat":
+            if "naca" in section:
+                continue
+            if model_folder is not None:
+                relative = Path(section["airfoil"])
+                if relative.drive or relative.root or ".." in relative.parts:
                     raise ValueError("Section must be a local .dat file in the model folder")
-                report, points = inspect_points(load_coordinates(source))
-                if not report["valid"]:
-                    raise ValueError(
-                        f"Invalid AVL section geometry: {source}: "
-                        f'{report["issues"]}'
-                    )
+                source = (model_folder / relative).resolve()
+                if not source.is_relative_to(model_folder.resolve()) or source.suffix.lower() != ".dat":
+                    raise ValueError("Section must be a local .dat file in the model folder")
+                if source.stat().st_size > 2_000_000:
+                    raise ValueError("DAT file too large")
+                points = load_coordinates(source)
                 section["airfoil"] = str(source)
                 section["airfoil_sha256"] = sha256_file(source)
-                section["coordinates"] = points
+            else:
+                points = section["coordinates"]
+            # IBX in ainput.f is smaller than the XFOIL input buffer.
+            if not isinstance(points,list) or not 5 <= len(points) <= 300:
+                raise ValueError("AVL requires 5–300 points per section")
+            if not all(isinstance(pair,(tuple,list)) and len(pair)==2 and
+                       all(type(x) in (float,int) and math.isfinite(x) for x in pair) for pair in points):
+                raise ValueError("Invalid AVL coordinates")
+            report, points = inspect_points([tuple(pair) for pair in points])
+            if not report["valid"]:
+                raise ValueError(f"Invalid AVL section geometry: {report['issues']}")
+            section["coordinates"] = [list(pair) for pair in points]
         if any(a == b for a, b in zip(locations, locations[1:])):
             raise ValueError(
                 "Adjacent sections cannot have the same y,z location"

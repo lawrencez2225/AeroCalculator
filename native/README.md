@@ -12,7 +12,10 @@ a viscous polar with sequential pressure output and a target-lift wing solve.
   SHA-256 0feb71b58070d8514d830fcb0b609a10a11399d362493d7b9bbfb7343dff3f23.
 * AVL 3.40b by Mark Drela and Harold Youngren. [MIT source](https://web.mit.edu/drela/Public/web/avl/avl3.40b.tgz)
   SHA-256 6d62e563578b79795a84958cfe4e221a4c9847fbeb4a821d45bc049934fc6a90.
-  Uses its self-contained matrix solver and bundled EISPACK.
+  Uses its self-contained matrix solver and bundled EISPACK. The NACA4
+  outer-mold-line ordinates in `ainput.f` use the forward mean-line parabola
+  and its continuous value at maximum camber. The slope used in the
+  vortex-lattice equations is unchanged.
 * Xplot11 by Harold Youngren and Mark Drela. The separate batch driver
   headless.c replaces the window-system adapter on both platforms. The
   scientific code does not use its display metrics for the requested outputs.

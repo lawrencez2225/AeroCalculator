@@ -93,11 +93,17 @@ def freeze():
           "--distpath",DIST,"--add-data",f"{legal}:licenses",
           "--add-data",f"{ROOT/'examples'}:examples",
           "--collect-data","cantera","--collect-data","plotly",
-          "--hidden-import","cantera.cti2yaml","--hidden-import","matplotlib.backends.backend_qtagg",
+          "--hidden-import","matplotlib.backends.backend_qtagg",
           "--hidden-import","matplotlib.backends.backend_svg","--hidden-import","matplotlib.backends.backend_pdf",
           "--hidden-import","matplotlib.backends.backend_agg","--hidden-import","matplotlib.backends.backend_mixed",
           "--hidden-import","PySide6.QtOpenGLWidgets","--hidden-import","PySide6.QtOpenGL",
           "--hidden-import","PySide6.QtSvg","--hidden-import","CoolProp.CoolProp"]
+    # The compiled _cantera extension imports Python helpers dynamically.
+    # In particular, omitting drawnetwork makes the fallback extension loader
+    # look for the nonexistent C entry point PyInit_drawnetwork.
+    for path in distribution("cantera").files or []:
+        if path.parent.as_posix()=="cantera" and path.suffix==".py" and path.stem!="__init__":
+            args.extend(["--hidden-import","cantera."+path.stem])
     for pkg in ("cantera","CoolProp","numpy","pandas","matplotlib","plotly","PySide6-Essentials"):
         args.extend(["--copy-metadata",pkg])
     for name in ("pytest","IPython","PySide6.QtWebEngineWidgets","PySide6.QtWebEngineCore","PyQt5",

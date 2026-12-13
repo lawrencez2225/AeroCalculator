@@ -1,0 +1,43 @@
+{
+  "schema": "gas-turbine-case",
+  "schema_version": 1,
+  "label": "Sea-level fan study",
+  "inputs": {
+    "altitude_m": 0.0,
+    "flight_mach": 0.0,
+    "ambient_mode": "isa",
+    "manual_ambient_temperature_k": 288.15,
+    "manual_ambient_pressure_pa": 101325.0,
+    "core_air_mass_flow_kg_s": 50.0,
+    "bypass_ratio": 8.0,
+    "fan_pressure_ratio": 1.5,
+    "overall_pressure_ratio": 30.0,
+    "turbine_inlet_temperature_k": 1700.0,
+    "inlet_pressure_recovery": 0.995,
+    "fan_efficiency": 0.9,
+    "hpc_efficiency": 0.88,
+    "hpt_efficiency": 0.9,
+    "lpt_efficiency": 0.92,
+    "high_spool_mechanical_efficiency": 0.99,
+    "low_spool_mechanical_efficiency": 0.99,
+    "combustor_pressure_recovery": 0.95,
+    "combustion_efficiency": 0.99,
+    "core_duct_pressure_recovery": 0.99,
+    "bypass_duct_pressure_recovery": 0.99,
+    "core_nozzle_efficiency": 0.98,
+    "bypass_nozzle_efficiency": 0.98,
+    "fuel_temperature_k": 300.0,
+    "fuel_lhv_j_per_kg": 43100000.0
+  },
+  "mechanism": "ndodecane-reitz",
+  "study": {
+    "map_kind": "bpr_fpr",
+    "resolution": 21,
+    "primary_phi": 0.8,
+    "residence_time_ms": 2.0
+  },
+  "provenance": {
+    "source": "AeroCalculator",
+    "example": true
+  }
+}

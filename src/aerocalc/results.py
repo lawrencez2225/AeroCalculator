@@ -149,9 +149,11 @@ class ResultPanel(QWidget):
         point=self.charts.profile.currentData() if self.tabs.currentIndex()==0 else None
         row_number=point or self.result.get("summary_point",1)
         row=self.result["tables"]["polar"][row_number-1]
-        self.labels[0].setText(f"#{row_number}   α {row['alpha']:.4g}°")
-        values=(row["status"] if point else self.result["metrics"][0][1],row["CL"],row["CD"],row["L/D"])
-        self.labels[1].setText(tr("升力系数|Lift coefficient",self.lang))
+        self.labels[0].setText(tr("诊断|Diagnostic" if point else "收敛点|Converged",self.lang))
+        status={"ok":"通过|OK","unchecked":"未检查|Unchecked","suspect":"存疑|Suspect",
+                "invalid":"无效|Invalid"}.get(row["status"],row["status"])
+        values=(status if point else self.result["metrics"][0][1],row["CL"],row["CD"],row["L/D"])
+        self.labels[1].setText(f"#{row_number}   α {row['alpha']:.4g}°")
         for item,value in zip(self.measurements,values):
             item.setText(fmt(value,self.lang,6))
             item.setToolTip(fmt(value,self.lang,15))

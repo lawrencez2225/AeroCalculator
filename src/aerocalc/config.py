@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, fields
 from functools import lru_cache
 from math import isfinite
-import re
+from xfoil_mac.geometry import valid_naca4
 
 from gas_turbine_cycle.aet import TurbojetInputs
 from gas_turbine_cycle.aet_turbofan import TurbofanInputs as FanInputs
@@ -96,12 +96,13 @@ class Field:
     high: float = 1e12
     options: dict | None = None
     advanced: bool = False
+    allow_thin_plate: bool = False
 
     def validate(self, value):
         if self.options is not None:
             ok = type(value) is type(self.default) and value in self.options
         elif isinstance(self.default, str):
-            ok = isinstance(value, str) and re.fullmatch(r"[0-9]{4}", value)
+            ok = valid_naca4(value, thin=self.allow_thin_plate)
         else:
             ok = (type(value) in (float, int) and self.low <= value <= self.high and isfinite(value)
                   and (not isinstance(self.default, int) or int(value) == value))
@@ -165,7 +166,8 @@ def schema(module):
     alpha = [f("start", "起始攻角|Start angle", -2.0, "°", -180, 180),
              f("end", "结束攻角|End angle", 8.0, "°", -180, 180),
              f("step", "攻角步长|Step", 2.0, "°", -180, 180)]
-    aero = [f("naca", "翼型编号|Airfoil code", "2412" if module == "airfoil" else "0012", "NACA"),
+    aero = [f("naca", "翼型编号|Airfoil code", "2412" if module == "airfoil" else "0012", "NACA",
+              allow_thin_plate=module=="wing"),
             f("mach", "马赫数|Mach", 0.1, "", 0, 0.9999)]
     target = f("cl", "目标升力系数|Target lift", 0.5, "CL", -5, 5)
     if module == "airfoil":
@@ -261,6 +263,12 @@ def validate(module, raw):
         if (not isinstance(coords, list) or not 5 <= len(coords) <= 2000
             or not all(len(xy) == 2 and all(type(v) in (float, int) and isfinite(v) for v in xy) for xy in coords)):
             raise ValueError("Invalid coordinates")
-    if "wing_data" in out and not isinstance(out["wing_data"], dict):
-        raise ValueError("Invalid wing")
+    if "wing_data" in out:
+        from .aero import validate_wing
+        validate_wing(out["wing_data"])
+    if module == "wing" and out["viscous"]:
+        sections = (s for wing in out.get("wing_data", {}).get("surfaces", [])
+                    for s in wing["sections"]) if "wing_data" in out else [{"naca":out["naca"]}]
+        if any("naca" in s and not valid_naca4(str(s["naca"])) for s in sections):
+            raise ValueError("XFOIL 型阻估算需要非零厚度。|XFOIL strip drag requires finite thickness.")
     return out

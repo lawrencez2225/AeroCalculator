@@ -302,6 +302,14 @@ class MainWindow(Commands,QMainWindow):
             return
         self.autosave.stop()
         self.prefs()
+        if any(self.drafts.values()) and not self.testing:
+            answer=QMessageBox.question(self,"AeroCalculator",self.t(
+                "标红的输入无法保存。保留上一次有效数值并关闭？|"
+                "Highlighted inputs cannot be saved. Keep the last valid values and close?"))
+            if answer!=QMessageBox.StandardButton.Yes:
+                self.closing=False
+                event.ignore()
+                return
         try:
             self.project.save()
         except Exception as exc:
