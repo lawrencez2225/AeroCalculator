@@ -28,3 +28,14 @@ to src and run `python tools/compare_solvers.py /path/to/XFOIL_6.996`.
 The optional reference binary is downloaded directly from MIT and verified.
 The comparison tests one NACA 2412 operating point and a target-lift wing.
 It does not establish validity beyond those numerical checks.
+
+## Extended NACA sections on main
+
+The five-digit and 6/6A-series generator uses the public-domain
+[PDAS NACA456](https://www.pdas.com/naca456pdas.html) construction by
+Ralph L. Carmichael. The [extraction tool](../tools/extract_naca.py) verifies
+the upstream archive before extracting the conformal mapping tables and
+sample ordinates. See the [geometry checks and tunnel comparisons](NACA_VALIDATION.md)
+for the archive digest, trailing-edge conventions, and numerical and experimental
+results. The [module illustrations](../resources/illustrations/README.md) introduce
+the models. They are independent of all geometries and solver inputs.

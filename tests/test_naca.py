@@ -9,9 +9,11 @@ import pytest
 from aerocalc import aero
 from aerocalc.config import defaults, validate
 from aerocalc.core import Run, calculate, file_hash, read, write
+from aerocalc.report import export
 from aerocalc.viscous import strip_section
-from aerocalc.workspace import Library, Project
+from aerocalc.workspace import Library, Project, import_parameters
 from xfoil_mac import avl
+from xfoil_mac.geometry import inspect_points
 from xfoil_mac.naca import parse_naca, profile, surfaces
 from xfoil_mac.wing_geometry import section_profile
 
@@ -232,6 +234,59 @@ def test_avl_mixed_wing_file_sections_and_strip_grid(tmp_path):
     assert (points[1,0]+points[-2,0])/2==pytest.approx(.98)
     case=calculate("wing",{"wing_data":imported},Run(tmp_path))["tables"]["wing"][0]
     assert case["CLtot"]==pytest.approx(.5,abs=.0001)
+
+
+@pytest.mark.parametrize("code",[
+    "0012","2412","23012","23112","63-412","63-415","653218","64A410","65(3)-218 a=0.5",
+])
+def test_dat_export_import_reproduces_incidence_and_pressures(tmp_path,code):
+    params=dict(naca=code,start=0.,end=0.)
+    before=calculate("airfoil",params,Run(tmp_path))
+    path=tmp_path/"截面 0° DAT.dat"
+    export(path,before,"zh",table="pressure")
+    key,partial=import_parameters(path)
+    assert key=="airfoil"
+    if len(code)!=4:
+        original=next((tmp_path/"point-0000").glob("*/airfoil_input.dat"))
+        assert path.read_bytes()==original.read_bytes()
+        np.testing.assert_allclose(partial["coordinates"],profile(code,for_xfoil=True),rtol=0,atol=6e-12)
+    after=calculate(key,params|partial,Run(tmp_path/"reload"))
+    left,right=before["tables"],after["tables"]
+    for name in ("alpha","CL","CD","CM","status"):
+        assert left["polar"][0][name]==right["polar"][0][name]
+    a,b=([row["Cp"] for row in t["pressure"]] for t in (left,right))
+    assert len(a)==len(b)==240
+    np.testing.assert_allclose(a,b,rtol=0,atol=1e-5)
+    duplicate=tmp_path/"copy.dat"
+    export(duplicate,after,"en")
+    assert duplicate.read_bytes()==path.read_bytes()
+
+
+def test_nominal_datum_survives_dat_ordering_and_wing_resampling():
+    # Using the most forward point for an already normalized nose shifts
+    # incidence by about 0.24 degrees on a 401-point 23012.
+    original=profile("23012",150)
+    info,corrected=inspect_points(original[::-1].tolist())
+    assert info["valid"] and info["reversed"] and info["transform"]["rotation_deg"]==0.
+    np.testing.assert_array_equal(corrected,original)
+    section={"coordinates":corrected, "z":0.}
+    drawn=section_profile(section,81)
+    np.testing.assert_allclose(drawn[[0,80,-1]],original[[0,original[:,0].argmin(),-1]])
+    segment={"sections":[dict(section,y=0.),dict(section,y=2.)]}
+    middle=strip_section(segment,False,{"Yle":1.,"Zle":0.})
+    np.testing.assert_array_equal(middle["coordinates"],original)
+
+
+def test_rotated_scaled_dat_still_normalizes_without_unit_chord_landmarks():
+    original=profile("2412",81)
+    angle=np.deg2rad(12.)
+    c,s=np.cos(angle),np.sin(angle)
+    moved=3*original@np.array([[c,s],[-s,c]])+np.array([4.,7.])
+    info,corrected=inspect_points(moved.tolist())
+    assert info["valid"]
+    assert info["transform"]["rotation_deg"]==pytest.approx(12.)
+    assert info["transform"]["chord"]==pytest.approx(3.)
+    np.testing.assert_allclose(corrected,original,atol=1e-14)
 
 
 def test_6_series_wing_section_drag_is_real(tmp_path):

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import numpy as np
 from xfoil_mac.naca import parse_naca
 from .aero import Points, section_point, section_profile
 from .config import defaults
@@ -29,6 +30,8 @@ def strip_section(surface, reflected, strip):
     _, a, b, t = nearest
     if "naca" in a and a["naca"] == b.get("naca"):
         return {"naca": str(a["naca"])}
+    if "coordinates" in a and np.array_equal(a["coordinates"], b.get("coordinates")):
+        return {"coordinates": a["coordinates"]}
     # Use corresponding mean-line stations, even when only one section has
     # a sharp, logarithmic 6-series tail and the other comes from a DAT.
     sections = [parse_naca(str(s["naca"])) for s in (a,b) if "naca" in s]

@@ -159,9 +159,12 @@ class Commands:
 
     def export_menu(self,parent):
         menu=QMenu(parent)
-        for ext,desc in (("csv","当前数据表|Active table"),("json","全部结果|Full result"),
-                         ("png","当前图表|Active chart"),("svg","矢量图|Vector chart"),
-                         ("pdf","图表文档|Chart document"),("html","离线交互报告|Offline report")):
+        formats=[("csv","当前数据表|Active table"),("json","全部结果|Full result"),
+                 ("png","当前图表|Active chart"),("svg","矢量图|Vector chart"),
+                 ("pdf","图表文档|Chart document"),("html","离线交互报告|Offline report")]
+        if self.view=="airfoil":
+            formats.insert(1,("dat","翼型坐标|Airfoil coordinates"))
+        for ext,desc in formats:
             menu.addAction(ext.upper()+"    "+self.t(desc),lambda checked=False,x=ext:self.attempt(lambda:self.do_export(x)))
         return menu
 

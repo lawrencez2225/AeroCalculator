@@ -253,3 +253,16 @@ def profile(code, samples=201, *, thin=False, for_xfoil=False):
     x = stations(samples, for_xfoil and section.singular_tail)
     upper,lower = surfaces(section,x)
     return np.vstack((upper[::-1],lower[1:]))
+
+
+def xfoil_four_buffer(code):
+    """Reproduce the NACA4 input buffer of the bundled XFOIL for DAT export."""
+    section = parse_naca(code)
+    if section.family != "4":
+        raise ValueError("Expected a four-digit NACA section")
+    # native/xfoil/xfoil.f chooses IQX/3 per side, with IQX=601.
+    # native/xfoil/naca.f uses a 1.5 trailing-edge bunching exponent.
+    f = np.linspace(0.,1.,601//3)
+    x = 1-2.5*f*(1-f)**1.5-(1-f)**2.5
+    upper,lower = surfaces(section,x)
+    return np.vstack((upper[::-1],lower[1:]))

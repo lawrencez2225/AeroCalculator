@@ -84,6 +84,9 @@ def run(out):
                 if not control.isVisible():
                     continue
                 units=form.rows[key].layout().itemAt(2).widget()
+                if key=="naca":
+                    require(units.fontMetrics().horizontalAdvance(units.text())+
+                            units.iconSize().width()+5<=units.width(),"NACA menu clipped "+name)
                 offsets.add((control.x(),units.x()))
                 require(units.x()>=control.x()+control.width() and
                         units.x()+units.width()<=form.rows[key].width(),"Unit clipping "+name)
@@ -132,6 +135,13 @@ def run(out):
         w.page.tutorial_button.click()
         require(w.view=="airfoil" and w.tutorial_step==0,"Home tutorial did not open")
         shot("tutorial")
+        fields=w.page.form
+        initial_x=fields.controls["naca"].x()
+        fields.toggle()
+        check_inputs()
+        require(fields.controls["naca"].x()==initial_x,"Scroll bar displaced the input column")
+        fields.toggle()
+        check_inputs()
         w.page.tutorial.forward.click()
         w.switch_language()
         require(w.tutorial_step==1 and "Run" in w.page.tutorial.body.text(),"Lost tutorial step")
@@ -305,6 +315,22 @@ def run(out):
         panel.tabs.setCurrentIndex(1)
         shot("sensitivity")
         check_pickers(panel.tables.choice)
+        # Exercise the same menu a user sees while a non-coordinate table
+        # is selected. The export must contain the solver's input profile.
+        dat=out/"翼型 63-412.dat"
+        original_picker=w.pick_save
+        try:
+            w.pick_save=lambda *_:dat
+            next(action for action in w.page.export_button.menu().actions()
+                 if action.text().startswith("DAT ")).trigger()
+        finally:
+            w.pick_save=original_picker
+        model,inputs=import_parameters(dat)
+        require(model=="airfoil" and len(inputs["coordinates"])==401 and
+                all(abs(x-row["x"])<1e-10 and abs(y-row["y"])<1e-10
+                    for (x,y),row in zip(inputs["coordinates"],new["tables"]["contour"],strict=True)),
+                "Exported contour lost the unit chord reference")
+        mark("DAT menu and unit chord reimport")
         w.set_mode(True)
         w.page.form.controls["naca"].setText("23012")
         check_inputs()

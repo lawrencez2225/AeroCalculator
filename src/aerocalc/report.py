@@ -301,6 +301,18 @@ def export(path: Path, result, lang, *, chart=None, table=None):
     suffix = path.suffix.lower()
     if suffix == ".json":
         write(path,result)
+    elif suffix == ".dat" and result["module"]=="airfoil":
+        from .aero import section_text
+        from xfoil_mac.naca import xfoil_four_buffer
+        # Use the actual pre-paneling contour, independent of the
+        # selected polar point, pressure plot or boundary-layer table.
+        if rows:=result["tables"].get("contour"):
+            points=[(r["x"],r["y"]) for r in rows]
+        elif "coordinates" in result["inputs"]:
+            points=result["inputs"]["coordinates"]
+        else:
+            points=xfoil_four_buffer(result["inputs"]["naca"])
+        path.write_text(section_text(points),encoding="ascii")
     elif suffix == ".csv":
         name = table or table_names(result)[0]
         to_csv(path,result["tables"][name],result.get("columns",{}).get(name))

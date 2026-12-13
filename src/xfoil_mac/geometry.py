@@ -51,11 +51,20 @@ def load_coordinates(path: Path) -> list[tuple[float, float]]:
 
 
 def normalize(points):
-    """Use the two contour ends as TE and the farthest contour point as LE."""
+    """Respect a unit chord datum, otherwise infer the chord from the contour."""
     if len(points) < 5 or not all(math.isfinite(v) for p in points for v in p):
         raise ValueError("Need at least five finite coordinate pairs")
     te = tuple((points[0][i] + points[-1][i]) / 2 for i in (0, 1))
     le = max(points, key=lambda p: math.dist(p, te))
+    # Normal offsets on a cambered mean line put some upper-surface
+    # samples ahead of the nominal nose (0,0). Using the farthest sample
+    # as the chord datum rotates an already normalized section on import.
+    # Require BOTH original landmarks, with only DAT rounding tolerance.
+    if (math.dist(te, (1., 0.)) <= 1e-9 and math.hypot(*le) < .1
+            and any(math.hypot(*p) <= 1e-10 for p in points[1:-1])):
+        return [(float(x),float(y)) for x,y in points], {
+            "chord": 1., "rotation_deg": 0., "leading_edge": [0.,0.],
+        }
     dx, dy = te[0] - le[0], te[1] - le[1]
     chord = math.hypot(dx, dy)
     if chord <= 1e-12:

@@ -22,11 +22,15 @@ def section_profile(section: dict, samples: int = 81, *, singular_tail=False) ->
     points = np.asarray(section["coordinates"], dtype=float)
     leading = int(np.argmin(points[:, 0]))
     upper_points, lower_points = points[:leading+1][::-1], points[leading:]
-    upper = np.interp(x, upper_points[:, 0], upper_points[:, 1])
-    lower = np.interp(x, lower_points[:, 0], lower_points[:, 1])
-    return np.column_stack(
-        (np.r_[x[::-1], x[1:]], np.r_[upper[::-1], lower[1:]])
-    )
+    # A unit-chord DAT can extend upstream of x=0 and have a slanted
+    # trailing edge. Retain the nose and both actual endpoints.
+    def sample(side):
+        xs = side[0,0] + x*(side[-1,0]-side[0,0])
+        out = np.column_stack((xs,np.interp(xs,side[:,0],side[:,1])))
+        out[0],out[-1] = side[0],side[-1]
+        return out
+
+    return np.vstack((sample(upper_points)[::-1],sample(lower_points)[1:]))
 
 
 def section_ring(section: dict, span_axis, samples: int = 81) -> np.ndarray:

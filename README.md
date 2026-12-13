@@ -6,6 +6,10 @@
 
 ![中文入门模式，九个计算模块](docs/screenshots/home.png)
 
+**开发版功能**　上图来自 `main` 分支。九张新插图、[新手教程](docs/screenshots/tutorial.png)、五位和 6/6A 系列翼型、面板敏感性检查及统一尺寸的输入框均在首版发布后加入。已发布的 [v0.1.0-beta.1](https://github.com/lawrencez2225/AeroCalculator/releases/tag/v0.1.0-beta.1) 仍保留原版内容。
+
+[深色首页](docs/screenshots/home-dark.png) · [小窗口中的专业模式](docs/screenshots/compact.png) · [插图与生成说明](resources/illustrations/README.md)
+
 ## 安装与使用
 
 在 [GitHub Releases](https://github.com/lawrencez2225/AeroCalculator/releases) 选择标有 **Pre-release** 的版本。每个安装包都带有运行环境、工程示例、XFOIL 和 AVL，无需配置 Python、编译器、XQuartz 或环境变量。
@@ -20,8 +24,8 @@
 
 ## 三分钟上手
 
-1. 从工作台进入 **翼型分析**，保持 NACA 2412 的示例参数。
-2. 点 **下一步** 核对输入，或直接点 **计算**。在 **图表** 选择 **压力分布**，查看 0° 工况。
+1. 在工作台点 **新手教程**，从 NACA 2412 开始。也可以选择任意模块，按 **F1 → 新手教程**。切换模块会换到对应的练习，已有参数会保留。
+2. 点 **下一步，核对参数** 或直接点 **计算**。在 **图表** 选择 **压力分布**，查看第 2 点 0° 工况的 CL 和 CD。教程中的 **下一步** 只翻页。
 3. 按 F6 切换至专业模式。修改一个参数再计算，在 **对比** 查看差异。
 4. 从 **文件** 另存工程，移动时一并带走同级 `runs-…` 数据目录。用 **导出** 生成表格、图、完整 JSON 或离线交互报告。
 
@@ -31,7 +35,7 @@
 
 | 模块 | 方法与输出 |
 | --- | --- |
-| 翼型分析 | 双精度 XFOIL 6.996。NACA 四位数、DAT、攻角和 Re/Mach 扫描、指定 CL、Cp、边界层与可信度诊断 |
+| 翼型分析 | 双精度 XFOIL 6.996。NACA 四位、五位普通和反弯、6 和 6A 系列、DAT 导入导出、攻角和 Re/Mach 扫描、指定 CL、Cp、边界层诊断和面板复算 |
 | 机翼分析 | AVL 3.40b。翼段配置、三维预览、展向载荷、稳定性导数、诱导阻力、给定或逐条带估算的型阻 |
 | 热力循环 | CoolProp 变物性空气，理想和实际 Brayton 循环、温熵图、效率和净比功热图 |
 | 总静参数与喷管 | 定比热等熵关系、堵塞、出口面积、速度和压力推力 |
@@ -41,11 +45,15 @@
 
 ![双轴分排涡扇的站位温度和性能摘要](docs/screenshots/engine.png)
 
+在翼型或机翼参数中输入 `23012`、`23112`、`63-412`、`653218` 或 `64A410`，也可点 **NACA** 选取。翼型计算可在高级参数中打开 **面板敏感性检查**。阅读[编号与两组面板的复算步骤](docs/USER_GUIDE.md#选择-naca-翼型)和[坐标检查及风洞对照](docs/NACA_VALIDATION.md)，了解哪些结论仍需实验验证。
+
 内置燃料机理为正十二烷，不预测 NOx。可选的 UIUC 翼型坐标与 Stanford HyChem Jet-A 由用户在资源页单独下载，经过校验后安装，不随安装包分发。
 
 ## English
 
 AeroCalculator is a bilingual, offline Qt desktop workbench for aerodynamic and propulsion studies. Start with the included examples, switch between guided and professional modes, and inspect raw data, charts and solver diagnostics. Windows x64 and macOS arm64 packages are offered through [Releases](https://github.com/lawrencez2225/AeroCalculator/releases). See the [English guide](docs/ENGLISH.md) for installation, model limits and project storage.
+
+On `main`, choose **Tutorial** on the home screen or **F1 → Tutorial** in any module. The nine illustrations, guided exercises, five-digit and 6/6A-series section generators, panel comparisons and aligned input fields were added after beta.1.
 
 ## 来源和许可
 

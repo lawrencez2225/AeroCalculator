@@ -147,6 +147,11 @@ class ParameterPane(QWidget):
         lay.setSpacing(7)
         self.body, col=box(gap=5,margin=(0,0,6,0))
         self.scroller=scroll(self.body)
+        # Keep the right edge stationary when advanced or study-specific
+        # rows turn scrolling on. An unused scrollbar draws no handle.
+        self.scroller.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+        self.scroller.verticalScrollBar().setStyleSheet(
+            "QScrollBar::handle:disabled {background:transparent;}")
         if "filename" in params:
             col.addWidget(label(self.t("已内嵌|Embedded")+" · "+params["filename"],"accent",True))
         for advanced in (False,True):
@@ -181,7 +186,7 @@ class ParameterPane(QWidget):
                 if f.key=="naca":
                     u=button("NACA",role="link",glyph="chevdown",color=theme.accent,
                              tip=self.t("选择翼型编号示例|Choose a NACA example"))
-                    u.setStyleSheet("QPushButton#link {padding:0;}")
+                    u.setStyleSheet("QPushButton#link {padding:0; font-size:12px;}")
                     u.setIconSize(QSize(14,14))
                     self.naca_menu=QMenu(u)
                     for code,kind in NACA_EXAMPLES:

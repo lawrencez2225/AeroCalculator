@@ -49,6 +49,8 @@ Check **Diagnostics** for separation and missing points. Repeating with another 
 
 **Data → Input contour** shows the coordinates sent to XFOIL for five-digit and 6-series sections. XFOIL redistributes its panels over the full profile. Cambered 6-series sections with a = 1 have a singular trailing-edge slope. XFOIL splines from the 98% station to the exact edge. The 6A thickness follows the tangent beyond 95% chord.
 
+Check geometry before comparing programs. For example, the native XFOIL command `NACA 23012` adds thickness vertically. AeroCalculator adds thickness normal to the five-digit mean line. This can affect lift, drag and moment. Load the same DAT in both programs for a direct comparison.
+
 ## Models and limits
 
 - **Airfoil** uses the viscous two-dimensional XFOIL solver with a NACA code or a coordinate file. Choose angle, Reynolds, Mach or target lift. Re and Mach sweeps hold incidence fixed. The overview chooses the highest lift-to-drag ratio among unflagged points when available. Selecting a particular Cp or boundary-layer profile displays its coefficients. Take care near separation. A converged polar point alone cannot establish stall.
@@ -73,6 +75,10 @@ Use **File → Import case**. The application reads the original without moving 
 Example files are in `_internal\examples` on Windows or `Contents/Resources/examples` inside the Mac app. Each model also provides ready-to-run inputs in the application.
 
 Choose **Export** for the active CSV table, the complete JSON result or the selected chart as PNG, SVG or PDF. The standalone HTML report embeds Plotly and works in a browser offline. Restoring a historical calculation also selects that run for export.
+
+After an airfoil run, choose **Export → DAT Airfoil coordinates** for the profile before panel redistribution. Reimport it under the same operating conditions. For native sections the file contains 399 or 401 points, above the 300-point AVL limit. Use the NACA code directly in a wing.
+
+An explicit nominal nose at (0, 0) and trailing-edge midpoint at (1, 0) preserve the reference chord even if some upper-surface points extend upstream of the origin. Saved coordinates remain unchanged. If an older import already rotated your contour, reload the original DAT.
 
 ## Projects, recovery and upgrades
 
