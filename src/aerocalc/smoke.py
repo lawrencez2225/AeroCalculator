@@ -32,6 +32,7 @@ def run(out):
     try:
         # The smoke command must never edit previously saved projects.
         from .app import MainWindow,application
+        from .widgets import ModelCard
         from .workspace import Project,Library,import_parameters
         from .dialogs import History,Resources,Guide
         from .results import CompareView
@@ -83,6 +84,9 @@ def run(out):
             events()
         w.notify(w.t("准备就绪   ·   本地计算|Ready   ·   Local computation"))
         shot("home")
+        fan = next(card for card in w.page.findChildren(ModelCard) if card.key == "fan")
+        require(fan.illustration is not None and not fan.illustration.isNull()
+                and fan.illustration.hasAlphaChannel(), "Missing or invalid turbofan illustration")
         for text in ("喷管","nozzle"):
             guide=Guide(w)
             guide.search.setText(text)

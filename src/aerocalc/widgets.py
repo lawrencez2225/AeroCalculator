@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QApplication, QWidget, QFrame, QLabel, QPushButton, QHBoxLayout, QVBoxLayout,
     QGridLayout, QScrollArea, QSizePolicy, QAbstractSpinBox, QComboBox,
 )
-from .art import icon, diagram, pen, tint, arrow, line
+from .art import icon, diagram, pen, tint, arrow, line, turbofan_illustration
 from .config import MODULES
 from .core import tr
 
@@ -213,6 +213,7 @@ class ModelCard(QPushButton):
         super().__init__()
         self.key, self.lang, self.theme = key, lang, theme
         self.title, self.desc = [tr(s,lang) for s in MODULES[key]]
+        self.illustration = turbofan_illustration() if key == "fan" else None
         self.setAccessibleName(self.title)
         self.setMinimumSize(220,144)
         self.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Expanding)
@@ -240,8 +241,16 @@ class ModelCard(QPushButton):
                    nozzle="A  /  V  /  M",jet="Turbojet",fan="Turbofan",engine="Cantera",verify="75 checks")[self.key]
         p.setPen(pen(accent))
         p.drawText(QPointF(margin,28),tag)
-        art="fan_inlet" if self.key=="fan" else self.key
-        diagram(p,QRectF(w*.40,5,w*.56,min(h-76,105)),art,accent,t.ink,t.paper)
+        bounds = QRectF(w*.40,5,w*.56,min(h-76,105))
+        if self.illustration is not None and not self.illustration.isNull():
+            source = QRectF(self.illustration.rect())
+            target = QRectF(source)
+            target.setSize(source.size().scaled(bounds.size(), Qt.AspectRatioMode.KeepAspectRatio))
+            target.moveCenter(bounds.center())
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            p.drawImage(target, self.illustration, source)
+        else:
+            diagram(p,bounds,self.key,accent,t.ink,t.paper)
         font.setPixelSize(19 if w>300 else 17)
         p.setFont(font)
         p.setPen(pen(t.ink))
