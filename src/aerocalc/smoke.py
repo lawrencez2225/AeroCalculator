@@ -87,6 +87,9 @@ def run(out):
         fan = next(card for card in w.page.findChildren(ModelCard) if card.key == "fan")
         require(fan.illustration is not None and not fan.illustration.isNull()
                 and fan.illustration.hasAlphaChannel(), "Missing or invalid turbofan illustration")
+        w.switch_theme()
+        shot("home-dark")
+        w.switch_theme()
         for text in ("喷管","nozzle"):
             guide=Guide(w)
             guide.search.setText(text)
