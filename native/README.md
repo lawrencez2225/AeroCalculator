@@ -15,7 +15,10 @@ a viscous polar with sequential pressure output and a target-lift wing solve.
   Uses its self-contained matrix solver and bundled EISPACK. The NACA4
   outer-mold-line ordinates in `ainput.f` use the forward mean-line parabola
   and its continuous value at maximum camber. The slope used in the
-  vortex-lattice equations is unchanged.
+  vortex-lattice equations is unchanged. On 2026-12-13 AeroCalculator
+  adjusted `amake.f` and `AVL.INC` for up to 200 chordwise panels,
+  including the last edge of each grid and one more section than strips
+  per surface. Oversized grids stop instead of silently changing size.
 * Xplot11 by Harold Youngren and Mark Drela. The separate batch driver
   headless.c replaces the window-system adapter on both platforms. The
   scientific code does not use its display metrics for the requested outputs.

@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 from threading import Event
 
@@ -125,11 +126,46 @@ def test_naca_edge_cases_and_avl_dimensions(tmp_path):
         validate("wing", {"wing_data":config})
 
 
-def test_avl_does_not_accept_a_silent_section_substitution(tmp_path,monkeypatch):
+@pytest.mark.parametrize("nx",[50,60,200])
+def test_avl_chordwise_limit_preserves_requested_grid(tmp_path,nx):
+    # Old MAKESURF allocated only 50 edges and silently truncated larger grids.
+    p = dict(naca="63-412",study="cl",ny=2)
+    if nx <= 60:
+        p["nx"] = nx
+    else:
+        model = wing_config(defaults("wing") | p)
+        model["surfaces"][0]["chord_panels"] = nx
+        p = {"wing_data":model}
+    tables = calculate("wing",p,Run(tmp_path))["tables"]
+    row = tables["wing"][0]
+    assert row["CLtot"] == pytest.approx(.5,abs=.0001)
+    assert row["Alpha"] == pytest.approx(2.464,abs=.02)
+    assert row["CDind"] == pytest.approx(.01023,abs=.00005)
+    assert len(tables["strips"]) == 4
+    folder = next((tmp_path/"point-0000").glob("*/strips.txt")).parent
+    assert "array overflow" not in (folder/"solver.log").read_text(errors="replace").lower()
+    output = (folder/"strips.txt").read_text(errors="replace")
+    assert re.findall(r"# Chordwise\s*=\s*(\d+)",output) == [str(nx)]*2
+
+
+def test_avl_spanwise_mesh_must_resolve_section_intervals():
+    from aerocalc.aero import validate_wing
+    wing = wing_config(defaults("wing") | {"ny":2})
+    sections = wing["surfaces"][0]["sections"]
+    sections[1:1] = [dict(sections[0],y=1),dict(sections[0],y=2)]
+    with pytest.raises(ValueError,match="section interval"):
+        validate_wing(wing)
+
+
+@pytest.mark.parametrize(("message","error"),[
+    ("**   Using default zero-camber airfoil","AVL_SECTION_NOT_LOADED"),
+    ("* MAKESURF: Array overflow.  Increase KCMAX to 60","AVL grid exceeds solver limits"),
+])
+def test_avl_does_not_accept_silent_substitutions(tmp_path,monkeypatch,message,error):
     from aerocalc import aero
     def fallback(exe,folder,*args):
-        (folder/"solver.log").write_text("**   Using default zero-camber airfoil")
+        (folder/"solver.log").write_text(message)
     monkeypatch.setattr(aero,"executable_run",fallback)
     wing = import_wing(Path("examples/wing.json"))
-    with pytest.raises(ValueError,match="AVL_SECTION_NOT_LOADED"):
+    with pytest.raises(ValueError,match=error):
         aero.wing_point(None,tmp_path,wing,wing["cases"][0],Run(tmp_path))

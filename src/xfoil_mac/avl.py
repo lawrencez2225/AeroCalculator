@@ -112,6 +112,8 @@ def check_wing(config: dict, model_folder: Path | None = None) -> dict:
         sections = surface.get("sections", [])
         if not isinstance(sections, list) or not 2 <= len(sections) <= 500:
             raise ValueError("Each surface needs between 2 and 500 sections")
+        if len(sections) > surface["span_panels"] + 1:
+            raise ValueError("AVL needs at least one spanwise panel per section interval")
         locations = []
         for section in sections:
             profile_key = "airfoil" if model_folder is not None else "coordinates"

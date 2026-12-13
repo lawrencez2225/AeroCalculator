@@ -317,9 +317,10 @@ C
      & CNC_G(NSMAX,NGMAX)
 C
 cc#ifdef USE_CPOML
+C AeroCalculator 2026-12-13: one extra boundary per surface.
       COMMON /STRP_S/
      & AINC1(NSMAX), AINC2(NSMAX),  ! left/right strip incidence twist angle
-     & ICNTSEC(NSMAX)               ! section counters for surface
+     & ICNTSEC(NSMAX+NFMAX)         ! section counters for surface
 cc#endif
 C
       LOGICAL LVNC, LVALBE

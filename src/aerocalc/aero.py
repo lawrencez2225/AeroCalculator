@@ -379,7 +379,10 @@ def wing_point(exe, folder, config, case, run):
     text = avl.geometry_text(config, folder)
     (folder / "wing.avl").write_text(text, encoding="utf-8")
     executable_run(exe, folder, avl.wing_commands(config, case), run)
-    if "using default zero-camber airfoil" in (folder/"solver.log").read_text(errors="replace").lower():
+    log = (folder/"solver.log").read_text(errors="replace").lower()
+    if "array overflow" in log:
+        raise ValueError("AVL 网格超出求解器上限，请减少面板数。|AVL grid exceeds solver limits. Reduce panel counts.")
+    if "using default zero-camber airfoil" in log:
         raise ValueError("AVL_SECTION_NOT_LOADED")
     totals = avl.parse_values((folder/"totals.txt").read_text(errors="replace"))
     stability = avl.parse_values((folder/"stability.txt").read_text(errors="replace"))

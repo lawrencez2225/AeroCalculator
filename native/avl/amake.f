@@ -52,13 +52,15 @@ cc#endif
 C
       REAL XYZLEL(3), XYZLER(3)
 C
-      PARAMETER (KCMAX=50,
-     &           KSMAX=500)
+C AeroCalculator 2026-12-13: support imported 200-panel sections.
+C N panels need N+1 edge coordinates, including the tip or TE.
+      PARAMETER (KCMAX=200,
+     &           KSMAX=NSMAX)
       REAL XPT0(KCMAX), XCP0(KCMAX), XVR0(KCMAX), XSR0(KCMAX),
      &     XPT1(KCMAX), XCP1(KCMAX), XVR1(KCMAX), XSR1(KCMAX),
      &     XPT2(KCMAX), XCP2(KCMAX), XVR2(KCMAX), XSR2(KCMAX)
-      REAL XPT(KCMAX), XCP(KCMAX), XVR(KCMAX), XSR(KCMAX),
-     &     YPT(KSMAX), YCP(KSMAX)
+      REAL XPT(KCMAX+1), XCP(KCMAX), XVR(KCMAX), XSR(KCMAX),
+     &     YPT(KSMAX+1), YCP(KSMAX)
       REAL YZLEN(KSMAX)
       INTEGER IPTLOC(KSMAX)
 C
@@ -81,12 +83,13 @@ C
 C
       IF(NVC.GT.KCMAX) THEN
        WRITE(*,*) '* MAKESURF: Array overflow.  Increase KCMAX to', NVC
-       NVC = KCMAX
+       STOP 1
       ENDIF
 C
-      IF(NVS.GT.KSMAX) THEN
-       WRITE(*,*) '* MAKESURF: Array overflow.  Increase KSMAX to', NVS
-       NVS = KSMAX
+      IF(MAX(NVS,NSEC).GT.KSMAX) THEN
+       WRITE(*,*) '* MAKESURF: Array overflow. Increase KSMAX to',
+     &            MAX(NVS,NSEC)
+       STOP 1
       ENDIF
 C
 C--- Image flag set to indicate section definition direction
