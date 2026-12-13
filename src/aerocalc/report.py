@@ -87,13 +87,25 @@ def compare(results, names, lang):
                 break
             series += [[name+" · "+tr(k,lang), xs,ys] for k,xs,ys in chart["series"]]
         else:
-            charts.append({**template, "series":series})
+            combined={**template, "series":series}
+            if combined.get("profiles"):
+                # A comparison contains multiple run-specific lists.
+                for k in ("points","splits","preferred"):
+                    combined.pop(k,None)
+            charts.append(combined)
     return rows, charts
 
 
 def selected_chart(chart, profile=-1):
     if profile >= 0 and chart.get("profiles"):
-        return {**chart, "series":[chart["series"][profile]]}
+        title, x, y = chart["series"][profile]
+        split = chart["splits"][profile] if "splits" in chart else 0
+        if not 0 < split < len(x):
+            return {**chart, "series":[[title,x,y]]}
+        stop=split+int(chart.get("invert",False))
+        name="|".join(tr(chart["name"],lang)+" · "+title for lang in ("zh","en"))
+        return {**chart, "name":name, "series":[["上表面|Upper",x[:stop],y[:stop]],
+                                                    ["下表面|Lower",x[split:],y[split:]]]}
     return chart
 
 

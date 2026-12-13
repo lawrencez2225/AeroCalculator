@@ -1,0 +1,188 @@
+"""End-to-end acceptance harness, also run inside both packaged executables."""
+from __future__ import annotations
+from pathlib import Path
+import math
+import os
+import sys
+import time
+import traceback
+
+from .core import home, read, write, file_hash, digest, solvers
+
+
+def require(condition,message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def run(out):
+    out=out.resolve()
+    out.mkdir(exist_ok=True,parents=True)
+    status=out/"smoke.json"
+    record={"ok":False,"home":str(home()),"solvers":str(solvers()),"steps":[],"errors":[]}
+    def mark(s):
+        record["steps"].append(s)
+        write(status,record)
+        if sys.stdout is not None:
+            print(s,flush=True)
+    def hook(kind,value,tb):
+        record["errors"].append("".join(traceback.format_exception(kind,value,tb)))
+        write(status,record)
+    sys.excepthook=hook
+    try:
+        # The smoke command must never edit previously saved projects.
+        from .app import MainWindow,application
+        from .workspace import Project,Library
+        from .dialogs import History,Resources
+        from .results import CompareView
+        from .report import export
+        from .config import defaults
+        import platform
+        record.update(platform=platform.platform(),machine=platform.machine(),frozen=bool(getattr(sys,"frozen",False)))
+        app=application()
+        if "--portable" in sys.argv:
+            require(home()==Path(sys.executable).resolve().parent/"AeroData","Portable storage is not local")
+        mark("Qt ready")
+        project=Project.new(Library(),"离线验证 Demo",out/"中文 case.aero")
+        w=MainWindow(testing=True)
+        w.attach(project,None)
+        w.resize(1280,812)
+        if w.lang!="zh":
+            w.switch_language()
+        if w.pro:
+            w.set_mode(False)
+        if w.theme.dark:
+            w.switch_theme()
+        w.show()
+        def events():
+            app.processEvents()
+            require(not record["errors"] and not w.errors, str(record["errors"]+w.errors)[:1200])
+        def shot(name):
+            for _ in range(4):
+                events()
+                time.sleep(.025)
+            require(w.grab().save(str(out/(name+".png"))),"Screenshot unavailable")
+        def finish(timeout=180):
+            end=time.monotonic()+timeout
+            while w.queue.busy:
+                events()
+                require(time.monotonic()<end,"Worker did not exit")
+                time.sleep(.025)
+            events()
+        shot("home")
+        mark("Home")
+        results={}
+        for key in ("airfoil","wing","cycle","flow","nozzle","jet","fan","engine","verify"):
+            w.navigate(key)
+            if key=="airfoil":
+                w.page.form.controls["iterations"].setText("220")
+                w.set_mode(True)
+                w.switch_language()
+                w.set_mode(False)
+                w.switch_language()
+                require(project.values[key]["iterations"]==220,"Lost advanced control")
+                shot("guided")
+            if key=="wing":
+                shot("wing")
+            w.set_step(1)
+            w.page.run_button.click()
+            finish()
+            task=project.latest(key)
+            require(task is not None,"No result for "+key)
+            result=project.result(task)
+            require(w.page.result_view and w.page.result_view.result==result,"Stale result panel")
+            results[key]=result
+            if key=="airfoil":
+                initial=digest(result)
+                w.page.result_view.charts.choice.setCurrentIndex(5)
+                w.page.result_view.charts.profile.setCurrentIndex(2)
+                require(w.page.result_view.measurements[1].text()=="0.2384","Pressure panel summary mismatch")
+                require(len(w.page.result_view.charts.chart["series"])==2,"Cp surfaces were not separated")
+                w.set_mode(True)
+                w.switch_language()
+                w.switch_theme()
+                shot("professional")
+                require(digest(w.page.result_view.result)==initial,"Mode changed output")
+                require(w.page.result_view.measurements[1].text()=="0.2384","Lost selected profile")
+                w.page.form.controls["start"].setText("-1.5")
+                require(w.page.stack.currentWidget()==w.page.intro and not w.page.export_button.isEnabled(),"Stale result visible")
+                w.page.form.controls["start"].setText("-2")
+                require(w.page.stack.currentWidget()==w.page.result_view,"Matching result not restored")
+                w.switch_language()
+                w.switch_theme()
+                w.set_mode(False)
+                for ext in ("png","svg","pdf","csv","html","json"):
+                    path=out/("导出 1."+ext)
+                    export(path,result,"zh",chart=result["charts"][5],table="polar")
+                    require(path.stat().st_size>60,"Empty "+ext)
+                require(read(out/"导出 1.json")==result,"JSON round trip")
+            if key=="engine":
+                w.set_mode(True)
+                shot("engine")
+                w.set_mode(False)
+            mark("Complete "+key)
+        p=results["airfoil"]["tables"]["polar"][1]
+        cp=[s["Cp"] for s in results["airfoil"]["tables"]["pressure"] if s["point"]==2]
+        wing=results["wing"]["tables"]["wing"][-1]
+        def metric(k,i=0):
+            return results[k]["metrics"][i][1]
+        for v,ref,tol in (
+                (p["CL"],.2384,.0001),(p["CD"],.00569,.00001),(p["CM"],-.0522,.0001),
+                (cp[60],-.50383,.0001),(wing["CLtot"],.60288,.0001),(wing["CDind"],.0146609,1e-5),
+                (metric("cycle"),35.12341334887,1e-6),(metric("engine"),139.72587513,1e-4),
+                (metric("engine",1),34.35502894,1e-4)):
+            require(abs(v-ref)<=tol,f"Numerical mismatch {v} vs {ref}")
+        require(metric("verify")=="75 / 75","Analytic references failed")
+        mark("XFOIL, AVL, heat efficiency, thrust, TSFC and analytic baselines")
+        w.navigate("flow")
+        w.page.result_step.click()
+        w.set_step(0)
+        w.page.form.controls["mach"].setText("0.455432106")
+        w.run_task()
+        finish()
+        pair=[r for r in project.runs if r["module"]=="flow"]
+        compare=CompareView(w,pair)
+        require(len(compare.rows)>=4,"No input differences")
+        compare.show()
+        events()
+        compare.close()
+        for dialog in (History(w),Resources(w)):
+            dialog.show()
+            events()
+            dialog.close()
+            dialog.deleteLater()
+        mark("History, compare and resources")
+        if "--deep" in sys.argv:
+            w.navigate("engine")
+            w.project.values["engine"].update(study="bpr_fpr",grid=21,workers=2)
+            w.run_task()
+            end=time.monotonic()+220
+            while w.queue.busy and (w.queue.percent<3 or not w.queue.active):
+                events()
+                require(time.monotonic()<end,"Map failed to progress")
+                time.sleep(.05)
+            w.queue.cancel(True)
+            finish()
+            job=project.runs[-1]
+            require(job["state"]=="cancelled","Unable to cancel")
+            w.queue.resume(job)
+            finish(900)
+            result=project.result(job)
+            require(result["resumed"]>0 and len(result["tables"]["engine_map"])==441,"Resume mismatch")
+            record["map"]={"reused":result["resumed"],"warnings":result["warnings"]}
+            mark("Two-process scan cancelled and resumed, 441 points")
+        cloned=project.save_as(out/"保存 copy"/"project.aero")
+        reopened=Project.load(project.lib,cloned.path)
+        require(project.values==reopened.values,"Parameter round trip")
+        require(digest(reopened.result(reopened.latest("airfoil")))==digest(results["airfoil"]),"Result round trip")
+        w.close()
+        events()
+        mark("Save, restore and close")
+        record["ok"]=True
+        write(status,record)
+        return 0
+    except BaseException:
+        hook(*sys.exc_info())
+        if sys.stderr is not None:
+            traceback.print_exc()
+        return 1

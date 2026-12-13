@@ -11,15 +11,15 @@ from gas_turbine_cycle.models import CycleInputs
 from gas_turbine_cycle.turbofan_models import TurbofanInputs
 
 MODULES = {
-    "airfoil": ("翼型分析|Airfoil analysis", "生成或导入翼型，检查升阻、压力与流动分离。|Generate or import a section and inspect lift, drag and separation."),
-    "wing": ("机翼分析|Wing analysis", "建立机翼平面形状，查看展向载荷与诱导阻力。|Define a planform and inspect span loads and induced drag."),
-    "cycle": ("热力循环|Brayton cycle", "比较变物性理想与实际循环，寻找高效工作区。|Compare ideal and actual cycles with variable air properties."),
-    "flow": ("总静参数|Flow relations", "由静温、静压和马赫数求总态与速度。|Convert static conditions and Mach to stagnation state and speed."),
-    "nozzle": ("喷管分析|Nozzle", "计算喷管出口状态，判断是否堵塞。|Size the exit and check for choking."),
-    "jet": ("简化涡喷|Turbojet", "定比热单轴模型，分解动量推力与压力推力。|Separate momentum and pressure thrust at a single-spool design point."),
-    "fan": ("简化涡扇|Turbofan", "比较涵道比对两股喷流、净推力与耗油率的影响。|Study bypass ratio, separate jets, thrust and fuel consumption."),
-    "engine": ("完整发动机|Extended engine", "双轴分排设计点，计算变物性、燃烧平衡与轴功。|Solve a two-spool design point with real properties and combustion."),
-    "verify": ("模型校核|Verification", "对照独立解析解，逐项检验三个标准算例。|Check three reference cases against independent closed-form solutions."),
+    "airfoil": ("翼型分析|Airfoil analysis", "计算升阻、压力分布和流动分离|Inspect lift, drag, pressure and boundary layers."),
+    "wing": ("机翼分析|Wing analysis", "预览三维机翼，计算载荷和阻力|Preview a 3D wing and solve loads and drag."),
+    "cycle": ("热力循环|Brayton cycle", "对比理想与实际循环的热效率|Compare ideal and actual cycle efficiency."),
+    "flow": ("总静参数|Flow relations", "从静态参数计算滞止状态和速度|Find stagnation conditions and flow speed."),
+    "nozzle": ("喷管分析|Nozzle", "计算出口状态与面积，判断堵塞|Size the exit and check for choking."),
+    "jet": ("简化涡喷|Turbojet", "分解单轴涡喷的动量与压力推力|Separate momentum and pressure thrust."),
+    "fan": ("简化涡扇|Turbofan", "分析涵道比对推力和油耗的影响|Explore bypass ratio, thrust and fuel use."),
+    "engine": ("完整发动机|Extended engine", "求解双轴分排涡扇的燃烧与轴功|Solve two-spool power and combustion."),
+    "verify": ("模型校核|Verification", "用独立解析解校核三个标准算例|Check three cases against analytic solutions."),
 }
 GROUPS = (("气动分析|Aerodynamics", ("airfoil", "wing")),
           ("热力与教学|Thermodynamics", ("cycle", "flow", "nozzle")),

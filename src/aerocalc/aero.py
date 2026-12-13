@@ -200,6 +200,7 @@ def airfoil(p, run):
     run.table("boundary_layer", boundary)
     reliable = [r for r in valid if r["status"] == "ok"]
     selected = max(reliable, key=lambda r: r["L/D"]) if reliable else valid[0]
+    run.result["summary_point"] = rows.index(selected) + 1
     run.metric("收敛点|Converged", f"{len(valid)} / {len(rows)}")
     run.metric("升力系数|Lift coefficient", selected["CL"], "CL")
     run.metric("阻力系数|Drag coefficient", selected["CD"], "CD")
@@ -223,10 +224,18 @@ def airfoil(p, run):
         for row in table:
             if row.get("surface") != "wake":
                 groups.setdefault(row["point"], []).append(row)
+        splits = []
         for i, entries in groups.items():
-            series.append([f"#{i}  α {entries[0]['alpha']}°",
+            case = entries[0]
+            tag = {"re": f"Re {case['Re']:.5g}", "mach": f"M {case['Mach']:.5g}"}.get(kind, f"α {case['alpha']}°")
+            series.append([f"#{i}  {tag}",
                            [v["x"] for v in entries], [v[field] for v in entries]])
-        run.lines(title, "x/c", field, *series, invert=field == "Cp", profiles=True)
+            if field == "Cp":
+                splits.append(min(range(len(entries)),key=lambda j:entries[j]["x"]))
+            else:
+                splits.append(next((j for j,s in enumerate(entries) if s["surface"]=="lower"),0))
+        run.lines(title, "x/c", field, *series, invert=field == "Cp", profiles=True,
+                  points=list(groups), splits=splits, preferred=run.result["summary_point"])
 
 
 def wing_config(p):
