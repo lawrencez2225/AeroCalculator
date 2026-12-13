@@ -73,7 +73,9 @@ def integrate(config, re_ref, cases, loads, run):
     surfaces = [(s, reflected) for s in config["surfaces"]
                 for reflected in ([False, True] if s["mirror"] else [False])]
     ref = config["reference"]
-    work = Points(run, "xfoil", [config, re_ref], prefix="strip")
+    strips_per_case = sum(surface["span_panels"] for surface, _ in surfaces)
+    avl_hash = run.result.get("solvers",{}).get("avl")
+    work = Points(run, "xfoil", [config, re_ref, avl_hash, defaults("airfoil")], prefix="strip")
     cache = {}
     for i, strip in enumerate(loads):
         run.progress(.12 + .87*i/len(loads), f"XFOIL   {i+1} / {len(loads)}")
@@ -86,8 +88,11 @@ def integrate(config, re_ref, cases, loads, run):
             key = digest([section, strip["Re"], strip["cl"]])
             if key not in cache:
                 p = defaults("airfoil") | section
-                cache[key] = work.get(i, lambda exe, folder: section_drag(
-                    exe, folder, p, strip["Re"], config["mach"], strip["cl"], run))
+                # Failed AVL cases have no rows in loads. Their absence must
+                # never shift the identity of a later section on resume.
+                index = (strip["point"]-1)*strips_per_case + int(strip["j"])-1
+                cache[key] = work.get(index, lambda exe, folder: section_drag(
+                    exe, folder, p, strip["Re"], config["mach"], strip["cl"], run), request=key)
             row = cache[key]
             strip["section_status"] = row["status"]
             strip["section_method"] = row["method"]

@@ -37,3 +37,56 @@ def test_vertical_tail_interpolation():
     assert len(r["coordinates"]) == 161
     with pytest.raises(ValueError):
         viscous.strip_section(surface,False,dict(Yle=0,Zle=3))
+
+
+def test_real_avl_wing_and_fin_use_distinct_span_axes(tmp_path):
+    from aerocalc.aero import wing_config
+
+    wing = wing_config(defaults("wing")|{"study":"cl","beta":3.,"ny":8,"nx":6})
+    wing["surfaces"].append({
+        "name":"Fin", "mirror":False, "span_panels":8, "chord_panels":6,
+        "sections":[dict(x=3.25,y=0.,z=.1,chord=1.,twist=0.,naca="0012"),
+                    dict(x=4.,y=0.,z=2.,chord=.4,twist=0.,naca="0010")]})
+    result = calculate("wing",defaults("wing")|{"wing_data":wing,"filename":"Fin.json"},Run(tmp_path))
+    horizontal,vertical = result["charts"][:2]
+    assert horizontal["x"]=="y (m)" and len(horizontal["series"])==2
+    assert vertical["x"]=="z (m)" and len(vertical["series"])==1
+    fin = [row for row in result["tables"]["strips"] if "Fin" in row["surface"]]
+    _,height,load = vertical["series"][0]
+    assert len(set(height))==8 and height==[s["Zle"] for s in fin]
+    assert load==[s["c_cl"] for s in fin]
+    assert result["tables"]["wing"][0]["CLtot"]==pytest.approx(.5,abs=.0001)
+
+
+def test_span_plot_keeps_folded_and_mirrored_strip_order():
+    from aerocalc.aero import span_series
+
+    stations=[dict(Yle=y,Zle=z,c_cl=v) for y,z,v in [(0,0,.4),(-1,0,.3),(-1,1,.2),(0,1,.1)]]
+    assert span_series(stations[:2])==("y",[-1,0],[.3,.4])
+    assert span_series(stations)==("path",[0.,1.,2.,3.],[.4,.3,.2,.1])
+
+
+def test_strip_resume_after_an_earlier_avl_case_recovers(tmp_path,monkeypatch):
+    from aerocalc import aero
+
+    original = aero.wing_point
+
+    def omit_first(exe,folder,config,case,run):
+        if case["alpha"]==0:
+            raise ValueError("First case temporarily unavailable")
+        return original(exe,folder,config,case,run)
+
+    def section(exe,folder,params,reynolds,mach,cl,run):
+        return {"status":"ok","method":"direct","CD":.005+.01*cl**2}
+
+    p = defaults("wing")|{"start":0.,"end":4.,"step":4.,"ny":4,"nx":6,"viscous":True}
+    monkeypatch.setattr(viscous,"section_drag",section)
+    monkeypatch.setattr(aero,"wing_point",omit_first)
+    partial = calculate("wing",p,Run(tmp_path))
+    assert [r["status"] for r in partial["tables"]["wing"]]==["invalid","ok"]
+    monkeypatch.setattr(aero,"wing_point",original)
+    restored = calculate("wing",p,Run(tmp_path))
+    assert len(restored["tables"]["strips"])==16
+    for strip in restored["tables"]["strips"]:
+        assert strip["cd_section"]==pytest.approx(.005+.01*strip["cl"]**2)
+    assert restored["resumed"]>=5

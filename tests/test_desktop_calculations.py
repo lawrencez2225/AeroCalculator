@@ -66,6 +66,20 @@ def test_native_resume_and_corruption(module,study,tmp_path):
     assert calculate(module,p,Run(root))["resumed"] == count-1
 
 
+def test_checkpoint_validates_actual_request_and_position(tmp_path):
+    import shutil
+    from aerocalc.aero import Points
+
+    work = Points(Run(tmp_path),"xfoil",{"same":"batch"})
+    assert work.get(0,lambda *_:1,request="A")==1
+    shutil.copytree(tmp_path/"point-0000",tmp_path/"point-0001")
+    assert work.get(1,lambda *_:2,request="A")==2
+    assert work.get(0,lambda *_:3,request="B")==3
+    assert work.reused==0
+    assert work.get(0,lambda *_:4,request="B")==3
+    assert work.reused==1
+
+
 def test_import_and_cancel(tmp_path):
     config = import_wing(Path("examples/wing.json"))
     assert len(calculate("wing",defaults("wing")|{"wing_data":config},Run(tmp_path/"av"))["tables"]["wing"]) == 5

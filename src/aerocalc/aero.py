@@ -83,8 +83,11 @@ class Points:
         self.reused = 0
         self.prefix = prefix
 
-    def get(self, index, compute):
+    def get(self, index, compute, *, request=None):
         self.run.check()
+        # Bind the manifest to its point as well as the batch. A valid
+        # directory copied to another position must not pass verification.
+        identity = digest([self.key, index, request])
         base = self.run.root / f"{self.prefix}-{index:04d}"
         marker = base / "complete.json"
         if marker.is_file():
@@ -95,7 +98,7 @@ class Points:
             if not isinstance(record, dict) or not isinstance(record.get("hashes"), dict):
                 record = {}
             folder = record.get("folder", "")
-            if (record.get("key") == self.key and re.fullmatch(r"[0-9a-f]{12}", folder)
+            if (record.get("key") == identity and isinstance(folder,str) and re.fullmatch(r"[0-9a-f]{12}", folder)
                 and "point.json" in record.get("hashes", {}) and all(
                     not Path(k).is_absolute() and ".." not in Path(k).parts and (base / folder / k).is_file()
                     and (base / folder / k).resolve().is_relative_to(base.resolve())
@@ -119,7 +122,7 @@ class Points:
         else:
             output = compute(self.exe, case)
         write(case / "point.json", output)
-        write(marker, {"key": self.key, "folder": case.name,
+        write(marker, {"key": identity, "folder": case.name,
                        "hashes": {p.relative_to(case).as_posix(): file_hash(p)
                                   for p in case.rglob("*") if p.is_file()}})
         return output
@@ -305,13 +308,33 @@ def wing_point(exe, folder, config, case, run):
     return {"row": totals, "stability": stability, "strips": strips}
 
 
+def span_series(stations):
+    """Use a one-to-one span axis without changing AVL's surface connectivity."""
+    y = [s["Yle"] for s in stations]
+    z = [s["Zle"] for s in stations]
+    loads = [s["c_cl"] for s in stations]
+    # An aircraft may have both horizontal lifting surfaces and a fin.
+    # Sort whole segments only. Sorting individual strips can reconnect a
+    # folded surface in the wrong order and collapse all strips of a fin.
+    axes = [("y",y),("z",z)]
+    for axis,x in sorted(axes, key=lambda pair: max(pair[1])-min(pair[1]), reverse=True):
+        if all(a<b for a,b in zip(x,x[1:])):
+            return axis,x,loads
+        if all(a>b for a,b in zip(x,x[1:])):
+            return axis,x[::-1],loads[::-1]
+    distance = [0.]
+    for i in range(1,len(stations)):
+        distance.append(distance[-1]+math.hypot(y[i]-y[i-1],z[i]-z[i-1]))
+    return "path",distance,loads
+
+
 def wing(p, run):
     config = validate_wing(wing_config(p))
     if p["viscous"]:
         config["profile_drag"] = 0.0
     work = Points(run, "avl", config)
     cases, derivatives, loads = [], [], []
-    series = []
+    series = {"y":[], "z":[], "path":[]}
     for i, case in enumerate(config["cases"]):
         run.progress((.12 if p["viscous"] else 1.)*i/len(config["cases"]),
                      f"AVL   {i+1} / {len(config['cases'])}")
@@ -329,9 +352,9 @@ def wing(p, run):
         strips = point["strips"]
         loads.extend({"point": i+1, **s} for s in strips)
         for surface in dict.fromkeys(s["surface"] for s in strips):
-            stations = sorted((s for s in strips if s["surface"] == surface), key=lambda s: s["Yle"])
-            series.append([f"#{i+1} {surface}", [s["Yle"] for s in stations],
-                           [s["c_cl"] for s in stations]])
+            stations = [s for s in strips if s["surface"]==surface]
+            axis,positions,values = span_series(stations)
+            series[axis].append([f"#{i+1} {surface}",positions,values])
     valid = [r for r in cases if r["status"] == "ok"]
     if not valid:
         raise ValueError("AVL 无有效结果 · No valid points. " + " / ".join(run.result["warnings"][:2]))
@@ -352,7 +375,12 @@ def wing(p, run):
     run.table("wing", cases)
     run.table("strips", loads)
     run.table("derivatives", derivatives)
-    run.lines("展向载荷|Spanwise load", "y (m)", "c · Cl (m)", *series)
+    for axis,title,xlabel in (
+            ("y","展向载荷|Spanwise load","y (m)"),
+            ("z","垂向载荷分布|Load by height","z (m)"),
+            ("path","折面载荷分布|Load along folded surface","y–z 条带中心折线距离 (m)|Strip path in y–z (m)")):
+        if series[axis]:
+            run.lines(title,xlabel,"c · Cl (m)",*series[axis])
     for label, columns in (("升力系数|Lift coefficient", ["CLtot"]),
                            ("阻力分解|Drag components", [total, "CDind", profile])):
         run.lines(label, "α (°)", columns[0], *[[c, [r.get("Alpha") for r in cases],
