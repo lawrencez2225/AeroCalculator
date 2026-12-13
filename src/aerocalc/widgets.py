@@ -7,14 +7,14 @@ from PySide6.QtCore import Qt, QSize, QRectF, QPointF
 from PySide6.QtGui import QFont, QPainter, QColor, QPainterPath, QLinearGradient, QPalette
 from PySide6.QtWidgets import (
     QApplication, QWidget, QFrame, QLabel, QPushButton, QHBoxLayout, QVBoxLayout,
-    QGridLayout, QScrollArea, QSizePolicy, QAbstractSpinBox, QComboBox,
+    QGridLayout, QScrollArea, QSizePolicy, QAbstractSpinBox, QComboBox, QLineEdit,
 )
 from .art import icon, draw_illustration, pen, tint, arrow, line
 from .config import MODULES
 from .core import tr
 
 
-# Logical pixels shared by the parameter pane and the result pickers.
+# Logical pixels shared by single-line inputs and result pickers.
 FIELD_WIDTH = 180
 FIELD_HEIGHT = 32
 
@@ -162,6 +162,12 @@ def label(text, role="", wrap=False):
     w.setMinimumWidth(0)
     w.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
     return w
+
+
+def entry(text=""):
+    control=QLineEdit(text)
+    control.setFixedSize(FIELD_WIDTH,FIELD_HEIGHT)
+    return control
 
 
 def button(text, callback=None, role="", glyph="", color=None, tip=""):

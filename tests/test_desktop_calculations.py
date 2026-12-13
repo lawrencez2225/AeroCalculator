@@ -126,8 +126,12 @@ def test_naca_edge_cases_and_avl_dimensions(tmp_path):
         validate("wing", {"wing_data":config})
 
 
-@pytest.mark.parametrize("nx",[50,60,200])
-def test_avl_chordwise_limit_preserves_requested_grid(tmp_path,nx):
+@pytest.mark.parametrize("nx,alpha,cm,cdi",[
+    (50, 2.46457,-.10394,.0102315),
+    (60, 2.45970,-.10407,.0102315),
+    (200,2.42659,-.10493,.0102319),
+])
+def test_avl_chordwise_limit_preserves_requested_grid(tmp_path,nx,alpha,cm,cdi):
     # Old MAKESURF allocated only 50 edges and silently truncated larger grids.
     p = dict(naca="63-412",study="cl",ny=2)
     if nx <= 60:
@@ -139,8 +143,11 @@ def test_avl_chordwise_limit_preserves_requested_grid(tmp_path,nx):
     tables = calculate("wing",p,Run(tmp_path))["tables"]
     row = tables["wing"][0]
     assert row["CLtot"] == pytest.approx(.5,abs=.0001)
-    assert row["Alpha"] == pytest.approx(2.464,abs=.02)
-    assert row["CDind"] == pytest.approx(.01023,abs=.00005)
+    # This deliberately coarse spanwise grid tests storage at each limit.
+    # Incidence at fixed CL varies with the chord grid (see NACA_VALIDATION.md).
+    assert row["Alpha"] == pytest.approx(alpha,abs=.001)
+    assert row["Cmtot"] == pytest.approx(cm,abs=.0001)
+    assert row["CDind"] == pytest.approx(cdi,abs=.00001)
     assert len(tables["strips"]) == 4
     folder = next((tmp_path/"point-0000").glob("*/strips.txt")).parent
     assert "array overflow" not in (folder/"solver.log").read_text(errors="replace").lower()

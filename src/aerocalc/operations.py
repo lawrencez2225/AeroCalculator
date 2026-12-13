@@ -5,12 +5,12 @@ from pathlib import Path
 
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtGui import QCursor
-from PySide6.QtWidgets import QFileDialog,QApplication,QMessageBox,QInputDialog,QMenu
+from PySide6.QtWidgets import QFileDialog,QApplication,QMessageBox,QMenu
 
 from . import __version__
 from .config import MODULES,defaults,validate,visible
 from .core import home,write,read,now
-from .dialogs import Guide,History,Resources,STATES
+from .dialogs import Guide,History,ProjectName,Resources,STATES
 from .report import export,table_names
 from .results import CompareView,advice
 from .workspace import Project,TaskQueue,import_parameters
@@ -91,10 +91,12 @@ class Commands:
         if not self.idle():
             return
         self.save_current()
-        name,ok=QInputDialog.getText(self,self.t("新建工程|New project"),self.t("工程名称|Project name"),
-                      text=self.t("未命名工程|Untitled project"))
-        if ok and name.strip():
-            self.attach(Project.new(self.lib,name.strip()[:100]),None)
+        dialog=ProjectName(self)
+        ok=dialog.exec()
+        name=dialog.name.text().strip()
+        dialog.deleteLater()
+        if ok and name:
+            self.attach(Project.new(self.lib,name),None)
 
     def do_open(self,path=None):
         if not self.idle():

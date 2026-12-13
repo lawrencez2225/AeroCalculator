@@ -34,7 +34,7 @@ def run(out):
         from .app import MainWindow,application
         from .widgets import ModelCard
         from .workspace import Project,Library,import_parameters
-        from .dialogs import History,Resources,Guide
+        from .dialogs import History,Resources,Guide,ProjectName
         from .results import CompareView
         from .report import export
         from .config import defaults,validate,MODULES
@@ -178,7 +178,20 @@ def run(out):
         mark("Aligned numeric, NACA and choice inputs")
         w.navigate(None)
         for text in ("喷管","nozzle"):
+            new=ProjectName(w)
+            new.show()
+            events()
+            require((new.name.width(),new.name.height())==(180,32),"Project name size")
+            new.name.setText("   ")
+            require(not new.create.isEnabled(),"Blank project name accepted")
+            new.name.setText(text)
+            new.create.click()
+            require(new.result() and new.name.text()==text,"Project name was not accepted")
+            new.deleteLater()
             guide=Guide(w)
+            guide.show()
+            events()
+            require((guide.search.width(),guide.search.height())==(180,32),"Guide search size")
             guide.search.setText(text)
             guide.find()
             require(guide.reader.textCursor().hasSelection(),"Missing offline help")
@@ -189,6 +202,7 @@ def run(out):
             w.page.tutorial.leave.click()
             guide.deleteLater()
             w.switch_language()
+        mark("Aligned project name and guide search inputs")
         mark("Bilingual offline help and nine tutorials")
         mark("Home")
         results={}

@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QEvent, QSize, Signal
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QLineEdit, QSizePolicy, QMenu
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QSizePolicy, QMenu
 
 from xfoil_mac.naca import parse_naca
 
-from .widgets import box, button, label, scroll, Choice, divider, FIELD_WIDTH, FIELD_HEIGHT
+from .widgets import box, button, entry, label, scroll, Choice, divider, FIELD_WIDTH, FIELD_HEIGHT
 from .config import HINTS, schema, visible
 from .core import tr
 from .report import fmt
@@ -48,6 +48,8 @@ MEANING = {
     "sweep":"正角使前缘向下游后掠。|Positive values move the tip leading edge downstream.",
     "twist":"相对根部安装角，负值为几何洗出。|Incidence relative to root. Negative values give washout.",
     "panels":"离散翼型轮廓的面板数量。|Number of panels along the airfoil contour.",
+    "nx":"沿弦长的面板数。检查网格时也要加密展向，比较攻角、力矩与诱导阻力。|Panels along the chord. Refine the span as well and compare incidence, moment and induced drag.",
+    "ny":"每侧半翼的条带数。镜像矩形翼的涡元总数为弦向面板数 × 展向面板数 × 2，最多 6000。|Strips per half-wing. A mirrored wing uses twice the chordwise count times the spanwise count, up to 6,000 vortices.",
     "iterations":"单个工况的黏性求解迭代次数上限。|Viscous iteration limit for a single point.",
     "gamma":"气体定压比热与定容比热之比。|Ratio of constant-pressure to constant-volume specific heat.",
     "ambient":"喷管外部环境静压，须低于进口总压。|Ambient pressure must be less than inlet stagnation pressure.",
@@ -170,18 +172,18 @@ class ParameterPane(QWidget):
                 v=params[f.key]
                 if f.options:
                     control=Choice()
+                    control.setFixedSize(FIELD_WIDTH,FIELD_HEIGHT)
                     for val, description in f.options.items():
                         control.addItem(self.t(description),val)
                     control.setCurrentIndex(list(f.options).index(v))
                     control.currentIndexChanged.connect(lambda i,f=f:self.select(f,i))
                 else:
                     raw=str(v) if not isinstance(v,float) or not v.is_integer() else str(int(v))
-                    control=QLineEdit(drafts.get(f.key,raw))
+                    control=entry(drafts.get(f.key,raw))
                     control.setAlignment(Qt.AlignmentFlag.AlignRight)
                     control.setMaxLength(64 if f.key=="naca" else 32)
                     control.textChanged.connect(lambda text, f=f:self.edit(f,text))
                     control.setProperty("invalid",f.key in drafts)
-                control.setFixedSize(FIELD_WIDTH,FIELD_HEIGHT)
                 layout.addWidget(control)
                 if f.key=="naca":
                     u=button("NACA",role="link",glyph="chevdown",color=theme.accent,

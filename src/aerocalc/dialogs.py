@@ -4,8 +4,8 @@ from __future__ import annotations
 from PySide6.QtCore import QThread, Qt, QTimer
 from PySide6.QtGui import QKeySequence,QShortcut,QTextCursor
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QTableWidget,QAbstractItemView,
-    QTableWidgetItem,QPlainTextEdit,QHeaderView,QMessageBox,QProgressBar,QLineEdit,QTextEdit,QMenu)
-from .widgets import box,button,label,scroll
+    QTableWidgetItem,QPlainTextEdit,QHeaderView,QMessageBox,QProgressBar,QTextEdit,QMenu)
+from .widgets import box,button,entry,label,scroll
 from .core import tr,encode,assets
 from .results import local_time, advice
 from .config import MODULES
@@ -13,6 +13,35 @@ from .report import fmt,input_rows
 
 STATES={"complete":"完成|Complete","failed":"失败|Failed","running":"运行中|Running",
         "queued":"排队中|Queued","interrupted":"已中断|Interrupted","cancelled":"已取消|Cancelled"}
+
+
+class ProjectName(QDialog):
+    def __init__(self,window):
+        super().__init__(window)
+        t=window.t
+        self.setWindowTitle(t("新建工程|New project"))
+        layout=QVBoxLayout(self)
+        layout.setContentsMargins(18,18,18,16)
+        layout.setSpacing(16)
+        field,row=box(horizontal=True,gap=16)
+        title=label(t("工程名称|Project name"))
+        row.addWidget(title,1)
+        self.name=entry(t("未命名工程|Untitled project"))
+        self.name.setMaxLength(100)
+        self.name.setAccessibleName(title.text())
+        title.setBuddy(self.name)
+        row.addWidget(self.name)
+        layout.addWidget(field)
+        buttons,row=box(horizontal=True)
+        row.addStretch()
+        row.addWidget(button(t("取消|Cancel"),self.reject,"quiet"))
+        self.create=button(t("创建|Create"),self.accept,"primary")
+        self.create.setDefault(True)
+        row.addWidget(self.create)
+        layout.addWidget(buttons)
+        self.name.textChanged.connect(lambda text:self.create.setEnabled(bool(text.strip())))
+        self.name.selectAll()
+        self.name.setFocus()
 
 
 class Guide(QDialog):
@@ -25,9 +54,11 @@ class Guide(QDialog):
         layout=QVBoxLayout(self)
         controls,row=box(horizontal=True)
         row.addWidget(label(t("使用手册|User guide"),"h2"))
-        self.search=QLineEdit()
+        row.addStretch()
+        self.search=entry()
+        self.search.setAccessibleName(t("搜索手册|Search guide"))
         self.search.setPlaceholderText(t("搜索，例如 喷管|Find, e.g. nozzle"))
-        row.addWidget(self.search,1)
+        row.addWidget(self.search)
         find=button(t("查找下一个|Find next"),self.find)
         row.addWidget(find)
         layout.addWidget(controls)
