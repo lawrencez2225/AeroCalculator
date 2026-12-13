@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QApplication, QWidget, QFrame, QLabel, QPushButton, QHBoxLayout, QVBoxLayout,
     QGridLayout, QScrollArea, QSizePolicy, QAbstractSpinBox, QComboBox,
 )
-from .art import icon, diagram, pen, tint, arrow, line, turbofan_illustration
+from .art import icon, draw_illustration, pen, tint, arrow, line
 from .config import MODULES
 from .core import tr
 
@@ -213,8 +213,6 @@ class ModelCard(QPushButton):
         super().__init__()
         self.key, self.lang, self.theme = key, lang, theme
         self.title, self.desc = [tr(s,lang) for s in MODULES[key]]
-        self.illustration = turbofan_illustration() if key == "fan" else None
-        self._thumbnail_key = None
         self.setAccessibleName(self.title)
         self.setMinimumSize(220,144)
         self.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Expanding)
@@ -243,21 +241,7 @@ class ModelCard(QPushButton):
         p.setPen(pen(accent))
         p.drawText(QPointF(margin,28),tag)
         bounds = QRectF(w*.40,5,w*.56,min(h-76,105))
-        if self.illustration is not None and not self.illustration.isNull():
-            # Average the full-resolution artwork at the display's pixel density.
-            # A single bilinear draw loses thin edges at gallery size.
-            dpr = self.devicePixelRatioF()
-            size = QSize(round(bounds.width()*dpr), round(bounds.height()*dpr))
-            if (size, dpr) != self._thumbnail_key:
-                self._thumbnail = self.illustration.scaled(
-                    size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
-                self._thumbnail.setDevicePixelRatio(dpr)
-                self._thumbnail_key = (size, dpr)
-            extent = self._thumbnail.deviceIndependentSize()
-            origin = bounds.center() - QPointF(extent.width()/2, extent.height()/2)
-            p.drawImage(origin, self._thumbnail)
-        else:
-            diagram(p,bounds,self.key,accent,t.ink,t.paper)
+        draw_illustration(p,bounds,self.key,t)
         font.setPixelSize(19 if w>300 else 17)
         p.setFont(font)
         p.setPen(pen(t.ink))

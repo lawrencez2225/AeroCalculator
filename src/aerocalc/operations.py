@@ -218,6 +218,7 @@ class Commands:
 
     def restore(self,task):
         key=task["module"]
+        self.tutorial_step=None
         self.project.values[key]=copy.deepcopy(task["inputs"])
         self.drafts[key].clear()
         self.steps[key]=2 if task["state"]=="complete" else 0
@@ -258,6 +259,8 @@ class Commands:
             if self.project.values[k]==completed["inputs"] and not self.invalid_inputs(k):
                 self.steps[k]=2
                 if self.view==k:
+                    if self.tutorial_step in (0,1):
+                        self.tutorial_step=2
                     self.rebuild()
             else:
                 msg+=" · "+self.t("输入已改变，请在历史中查看。|Inputs changed. Open history to inspect.")

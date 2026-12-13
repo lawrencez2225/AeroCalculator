@@ -40,6 +40,11 @@ class Guide(QDialog):
         layout.addWidget(self.reader,1)
         footer,row=box(horizontal=True)
         row.addWidget(button(t("关于|About"),window.about,"quiet"))
+        def start():
+            self.accept()
+            window.start_tutorial()
+        self.tutorial_button=button(t("新手教程|Tutorial"),start,"link")
+        row.addWidget(self.tutorial_button)
         self.status=label("","muted")
         row.addWidget(self.status,1)
         examples=button(t("载入示例文件|Load example file"))

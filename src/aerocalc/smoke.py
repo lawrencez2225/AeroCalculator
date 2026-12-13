@@ -37,7 +37,8 @@ def run(out):
         from .dialogs import History,Resources,Guide
         from .results import CompareView
         from .report import export
-        from .config import defaults,validate
+        from .config import defaults,validate,MODULES
+        from .art import illustration
         import platform
         record.update(platform=platform.platform(),machine=platform.machine(),frozen=bool(getattr(sys,"frozen",False)))
         app=application()
@@ -84,21 +85,45 @@ def run(out):
             events()
         w.notify(w.t("准备就绪   ·   本地计算|Ready   ·   Local computation"))
         shot("home")
-        fan = next(card for card in w.page.findChildren(ModelCard) if card.key == "fan")
-        require(fan.illustration is not None and not fan.illustration.isNull()
-                and fan.illustration.hasAlphaChannel(), "Missing or invalid turbofan illustration")
+        require({card.key for card in w.page.findChildren(ModelCard)} == MODULES.keys(), "Missing card")
+        for key in MODULES:
+            img = illustration(key)
+            require(not img.isNull() and img.hasAlphaChannel() and img.width() > img.height()
+                    and img.pixelColor(0,0).alpha() == 0, "Invalid artwork for "+key)
+        mark("Nine bundled illustrations")
         w.switch_theme()
         shot("home-dark")
         w.switch_theme()
+        untouched=digest(project.values)
+        w.page.tutorial_button.click()
+        require(w.view=="airfoil" and w.tutorial_step==0,"Home tutorial did not open")
+        shot("tutorial")
+        w.page.tutorial.forward.click()
+        w.switch_language()
+        require(w.tutorial_step==1 and "Run" in w.page.tutorial.body.text(),"Lost tutorial step")
+        w.page.tutorial.back.click()
+        for module in MODULES:
+            w.navigate(module)
+            require(w.tutorial_step==0,"Wrong module lesson")
+            for step in range(5):
+                require(w.tutorial_step==step and w.page.tutorial.body.text(),"Missing tutorial text")
+                if step!=4:
+                    w.page.tutorial.forward.click()
+        w.page.tutorial.forward.click()
+        require(w.tutorial_step is None and digest(project.values)==untouched,"Tutorial modified inputs")
+        w.navigate(None)
+        w.switch_language()
         for text in ("喷管","nozzle"):
             guide=Guide(w)
             guide.search.setText(text)
             guide.find()
             require(guide.reader.textCursor().hasSelection(),"Missing offline help")
-            guide.close()
+            guide.tutorial_button.click()
+            require(w.tutorial_step==0,"Guide tutorial did not open")
+            w.page.tutorial.leave.click()
             guide.deleteLater()
             w.switch_language()
-        mark("Bilingual offline help")
+        mark("Bilingual offline help and nine tutorials")
         mark("Home")
         results={}
         for key in ("airfoil","wing","cycle","flow","nozzle","jet","fan","engine","verify"):
@@ -111,6 +136,7 @@ def run(out):
                 w.switch_language()
                 require(project.values[key]["iterations"]==220,"Lost advanced control")
                 shot("guided")
+                w.start_tutorial()
             if key=="wing":
                 shot("wing")
                 drawing=w.page.drawing
@@ -125,6 +151,9 @@ def run(out):
             require(w.page.result_view and w.page.result_view.result==result,"Stale result panel")
             results[key]=result
             if key=="airfoil":
+                require(w.tutorial_step==2 and "0.2384" in w.page.tutorial.body.text(),
+                        "Did not advance to result interpretation")
+                w.page.tutorial.leave.click()
                 initial=digest(result)
                 w.page.result_view.charts.choice.setCurrentIndex(5)
                 w.page.result_view.charts.profile.setCurrentIndex(2)

@@ -151,10 +151,30 @@ def icon(key, color="#3E5B70", size=18):
     return QIcon(img)
 
 
-@lru_cache(maxsize=1)
-def turbofan_illustration():
-    """The gallery artwork is independent of the workbench's flow schematic."""
-    return QImage(str(assets() / "resources/illustrations/turbofan.png"))
+@lru_cache(maxsize=9)
+def illustration(key):
+    """One source per module. Never used to generate geometry or numerical data."""
+    stem = "turbofan" if key == "fan" else key
+    return QImage(str(assets() / "resources" / "illustrations" / (stem + ".png")))
+
+
+@lru_cache(maxsize=18)
+def _thumbnail(key, width, height, dpr):
+    image = illustration(key).scaled(width, height, Qt.AspectRatioMode.KeepAspectRatio,
+                                     Qt.TransformationMode.SmoothTransformation)
+    image.setDevicePixelRatio(dpr)
+    return image
+
+
+def draw_illustration(p, rect, key, theme):
+    """Filter once at the physical screen resolution, including on Retina screens."""
+    if illustration(key).isNull():
+        diagram(p, rect, key, theme.accent, theme.ink, theme.paper)
+        return
+    dpr = p.device().devicePixelRatioF()
+    thumb = _thumbnail(key, max(1, round(rect.width()*dpr)), max(1, round(rect.height()*dpr)), dpr)
+    extent = thumb.deviceIndependentSize()
+    p.drawImage(rect.center() - P(extent.width()/2, extent.height()/2), thumb)
 
 
 def diagram(p, rect, key, accent, ink, back, data=None):

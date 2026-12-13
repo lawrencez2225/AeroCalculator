@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 
 from xfoil_mac.wing_geometry import surface_lofts, section_profile
-from .art import pen, poly, diagram, tint, line
+from .art import pen, poly, diagram, draw_illustration, tint, line
 from .core import tr
 
 
@@ -46,7 +46,9 @@ class Schematic(QWidget):
         w,h=self.width(),self.height()
         p.fillRect(self.rect(),t.paper)
         grid(p,w,h,t.border)
-        if not self.error:
+        if self.key != "airfoil":
+            draw_illustration(p,QRectF(15,13,w-30,h-26),self.key,t)
+        elif not self.error:
             diagram(p,QRectF(10,8,w-20,h-16),self.key,t.accent,t.ink,t.paper,self.profile)
         p.end()
 

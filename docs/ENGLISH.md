@@ -12,6 +12,12 @@ Use the [GitHub release page](https://github.com/lawrencez2225/AeroCalculator/re
 
 The packages include Python, Qt, XFOIL, AVL and the basic fuel mechanism. You can run all nine examples offline without installing development tools, a browser service or XQuartz.
 
+## Interactive tutorial
+
+Choose **Tutorial** on the home screen for a five-step airfoil lesson. Select any other model in the sidebar for its lesson. In a module, use **F1 → Tutorial**. Follow the prompts while using the workspace. The lessons work offline and you can leave at any time.
+
+Starting the tutorial keeps your inputs. **Example** replaces them, so save a copy first if needed. Use **Back** and **Next** to read without starting a calculation. Click **Run** to solve. When the current case succeeds, the first two steps advance to the result explanation. Example values apply only to the default inputs.
+
 ## First run
 
 1. Select **EN** on the top bar. Choose **Airfoil analysis**. The **Example** button restores that model's default inputs. Click an input to see its meaning and unit.

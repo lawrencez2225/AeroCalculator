@@ -1,6 +1,6 @@
 # Turbofan gallery artwork
 
-The built-in OpenAI image generator created [turbofan.png](turbofan.png) for the simplified turbofan card. The application scales this transparent illustration to fit the gallery. The workbench uses a separate flow schematic. The illustration does not define engine dimensions or calculation inputs.
+The built-in OpenAI image generator created [turbofan.png](turbofan.png) for the simplified turbofan card and its introduction. The illustration does not define engine dimensions or calculation inputs.
 
 ## Generation prompt
 

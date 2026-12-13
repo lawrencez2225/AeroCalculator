@@ -94,6 +94,7 @@ class MainWindow(Commands,QMainWindow):
             self.notify(self.t("部分最近工程未能读取，原文件已保留。|Some recent projects could not be opened. Original files were kept."),True)
 
     def reset_session(self):
+        self.tutorial_step=None
         self.steps={k:(2 if self.project.latest(k) else 0) for k in MODULES}
         self.drafts={k:{} for k in MODULES}
         self.expanded={}
@@ -144,7 +145,18 @@ class MainWindow(Commands,QMainWindow):
         self.last_message=""
         self.rebuild()
 
+    def start_tutorial(self):
+        key=self.view or "airfoil"
+        self.tutorial_step=0
+        self.steps[key]=0
+        self.navigate(key)
+
     def navigate(self,key):
+        if key is None:
+            self.tutorial_step=None
+        elif key!=self.view and self.tutorial_step is not None:
+            self.tutorial_step=0
+            self.steps[key]=0
         self.view=key
         if key:
             self.project.selected=key

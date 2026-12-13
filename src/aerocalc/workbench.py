@@ -10,6 +10,7 @@ from .widgets import label,box,button,scroll,divider
 from .plots import Grid
 from .results import ResultPanel,geometry_widget,local_time
 from .report import input_rows
+from .tutorial import TITLES, lesson
 
 
 def home_page(window):
@@ -22,6 +23,8 @@ def home_page(window):
     txt.addWidget(label(t("选择计算模块|Choose an analysis"),"h1"))
     txt.addWidget(label(t("每个模块都带有可直接运行的示例参数。|Each model opens with a ready-to-run example."),"muted",True))
     row.addWidget(titles,1)
+    tutorial=button(t("新手教程|Tutorial"),window.start_tutorial,"","help",window.theme.accent)
+    row.addWidget(tutorial)
     row.addWidget(button(t("导入算例|Import case"),window.import_case,"","import",window.theme.muted))
     col.addWidget(header)
     cards,grid=box(grid=True,gap=12)
@@ -31,7 +34,48 @@ def home_page(window):
         grid.setColumnStretch(i,1)
         grid.setRowStretch(i,1)
     col.addWidget(cards,1)
-    return scroll(page)
+    view=scroll(page)
+    view.tutorial_button=tutorial
+    return view
+
+
+class TutorialBar(QWidget):
+    """Keep the workspace usable while the reader follows a lesson."""
+    def __init__(self, window, key):
+        super().__init__()
+        self.window,self.key=window,key
+        t=window.t
+        layout=QVBoxLayout(self)
+        layout.setContentsMargins(0,0,0,0)
+        frame,row=box("inset",horizontal=True,margin=(13,8,8,8),gap=5)
+        layout.addWidget(frame)
+        text,col=box(gap=3)
+        self.title=label("","accent")
+        self.body=label("","muted",True)
+        col.addWidget(self.title)
+        col.addWidget(self.body)
+        row.addWidget(text,1)
+        self.back=button(t("上一步|Back"),lambda:self.show_step(window.tutorial_step-1),"quiet")
+        self.forward=button("",lambda:self.show_step(window.tutorial_step+1))
+        self.leave=button(t("退出教程|Exit tutorial"),self.finish,"quiet")
+        for b in (self.back,self.forward,self.leave):
+            row.addWidget(b)
+        self.show_step(window.tutorial_step)
+
+    def show_step(self,index):
+        if index>=len(TITLES):
+            self.finish()
+            return
+        self.window.tutorial_step=index
+        t=self.window.t
+        self.title.setText(f"{t('新手教程|Tutorial')}    {index+1} / {len(TITLES)}    ·    {t(TITLES[index])}")
+        self.body.setText(t(lesson(self.key,index)))
+        self.back.setEnabled(index>0)
+        self.forward.setText(t("完成|Finish" if index==len(TITLES)-1 else "下一步|Next"))
+
+    def finish(self):
+        self.window.tutorial_step=None
+        self.hide()
 
 
 class Workbench(QWidget):
@@ -66,6 +110,9 @@ class Workbench(QWidget):
         self.run_button.setMinimumWidth(95)
         row.addWidget(self.run_button)
         layout.addWidget(header)
+        if window.tutorial_step is not None:
+            self.tutorial=TutorialBar(window,key)
+            layout.addWidget(self.tutorial)
         if not self.pro:
             steps,sl=box("inset",horizontal=True,margin=3,gap=2)
             for i,title in enumerate(("参数设置|Inputs","核对参数|Review","计算结果|Results")):

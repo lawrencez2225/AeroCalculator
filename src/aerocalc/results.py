@@ -58,7 +58,7 @@ def geometry_widget(key,params,theme,lang):
     drawing=preview(key,params,theme,lang)
     col.addWidget(drawing,1)
     info={"wing":"拖动旋转 · 滚轮缩放 · 双击复位|Drag to rotate · Scroll to zoom · Double-click to reset",
-          "airfoil":"弦长归一化坐标|Chord-normalized coordinates"}.get(key,"原理示意图|Schematic")
+          "airfoil":"弦长归一化坐标|Chord-normalized coordinates"}.get(key,"概念插图 · 非按比例绘制|Concept illustration · not to scale")
     col.addWidget(label(tr(info,lang),"caption",True))
     return frame, drawing
 

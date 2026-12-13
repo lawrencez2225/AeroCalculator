@@ -26,7 +26,9 @@ def check(folder):
                 for rel in ("portable.flag","AeroCalculator.exe","_internal/solvers/xfoil.exe",
                             "_internal/solvers/avl.exe","_internal/cantera/data/nDodecane_Reitz.yaml",
                             "_internal/examples/naca2412.dat","_internal/examples/wing.json",
-                            "_internal/examples/turbofan.json","_internal/resources/illustrations/turbofan.png",
+                            "_internal/examples/turbofan.json",
+                            *(f"_internal/resources/illustrations/{key}.png" for key in
+                              ("airfoil","wing","cycle","flow","nozzle","jet","turbofan","engine","verify")),
                             "_internal/docs/USER_GUIDE.md",
                             "_internal/docs/ENGLISH.md","_internal/licenses/LICENSE",
                             "_internal/licenses/LGPL-3.0-only.txt","_internal/licenses/Apache-2.0.txt",
