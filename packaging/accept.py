@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,8 @@ ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/"release"
 TEST=Path(tempfile.mkdtemp(prefix="ac-check-"))
 WINDOWS=sys.platform=="win32"
+sys.path.insert(0,str(ROOT/"src"))
+from aerocalc import __build__, __version__
 
 
 def run(*args,**kwargs):
@@ -59,6 +62,7 @@ def exercise(exe,name,portable=False,deep=False):
             for path in TEST.rglob(failure):
                 print(path.read_text(encoding="utf-8")[-5500:],flush=True)
     check(report["ok"] and report["frozen"],"Packaged smoke tests failed")
+    check(report["version"]==__version__, "Wrong packaged application version")
     check(Path(report["solvers"]).resolve().is_relative_to(
           exe.parent.resolve() if WINDOWS else exe.parents[2].resolve()),"External solver directory")
     return out
@@ -86,6 +90,7 @@ def test_windows():
     check((destination/"_internal/licenses/Third-Party-Notices.txt").is_file(),"Notices missing")
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER,key,0,winreg.KEY_READ|winreg.KEY_WOW64_64KEY) as k:
         check(Path(winreg.QueryValueEx(k,"InstallLocation")[0])==destination,"Uninstall registration missing")
+        check(winreg.QueryValueEx(k,"DisplayVersion")[0]==__version__,"Wrong installed Windows version")
     project=exercise(exe,"setup")/"中文 case.aero"
     before=hashlib.sha256(project.read_bytes()).hexdigest()
     personal=destination/"personal.aero"
@@ -123,6 +128,9 @@ def test_macos():
     finally:
         run("hdiutil","detach",mount)
     run("codesign","--verify","--deep","--strict",app)
+    info=plistlib.loads((app/"Contents/Info.plist").read_bytes())
+    check(info["CFBundleShortVersionString"]==__version__.split("-")[0] and
+          info["CFBundleVersion"]==str(__build__),"Wrong Mac bundle version")
     check((app/"Contents/Resources/licenses/Third-Party-Notices.txt").is_file(),"Notices missing")
     project=exercise(app/"Contents/MacOS/AeroCalculator","macOS",deep=True)/"中文 case.aero"
     before=hashlib.sha256(project.read_bytes()).hexdigest()

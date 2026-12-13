@@ -17,7 +17,7 @@ DIST=ROOT/"dist"
 OUT=ROOT/"release"
 WIN=sys.platform=="win32"
 sys.path.insert(0,str(ROOT/"src"))
-from aerocalc import __version__
+from aerocalc import __build__, __version__
 
 
 def run(*args):
@@ -161,7 +161,7 @@ def macos(package):
     plist=package/"Contents/Info.plist"
     info=plistlib.loads(plist.read_bytes())
     info.update(CFBundleShortVersionString=__version__.split("-")[0],
-                CFBundleVersion="1",CFBundleDisplayName="AeroCalculator",
+                CFBundleVersion=str(__build__),CFBundleDisplayName="AeroCalculator",
                 NSHighResolutionCapable=True,LSApplicationCategoryType="public.app-category.education")
     plist.write_bytes(plistlib.dumps(info))
     run("codesign","--force","--sign","-","--timestamp=none",package)

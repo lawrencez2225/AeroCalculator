@@ -1,6 +1,6 @@
 # NACA 翼型的几何检查和风洞对照
 
-以下案例对应 `main` 分支新增的翼型功能。想先试一次，可在 [使用手册](USER_GUIDE.md#选择-naca-翼型) 找到操作步骤。For the English walkthrough see [Choosing a NACA section](ENGLISH.md#choosing-a-naca-section).
+以下案例对应 v0.1.0-beta.2 的翼型功能。想先试一次，可在 [使用手册](USER_GUIDE.md#选择-naca-翼型) 找到操作步骤。For the English walkthrough see [Choosing a NACA section](ENGLISH.md#choosing-a-naca-section).
 
 **怎样使用计算结果？** 在低速、二维、附着流动下，XFOIL 适合初步比较升力和压力分布。比较阻力时还要核对雷诺数、转捩、表面状态和面板分布。层流分离泡、低阻区边界、大范围分离、失速及局部激波都需要额外证据。参考 [MIT XFOIL 手册](https://web.mit.edu/drela/Public/web/xfoil/xfoil_doc.txt) 中的转捩、面板密度及精度章节。
 

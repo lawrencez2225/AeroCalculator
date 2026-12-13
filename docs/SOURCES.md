@@ -29,7 +29,7 @@ The optional reference binary is downloaded directly from MIT and verified.
 The comparison tests one NACA 2412 operating point and a target-lift wing.
 It does not establish validity beyond those numerical checks.
 
-## Extended NACA sections on main
+## Extended NACA sections in v0.1.0-beta.2
 
 The five-digit and 6/6A-series generator uses the public-domain
 [PDAS NACA456](https://www.pdas.com/naca456pdas.html) construction by

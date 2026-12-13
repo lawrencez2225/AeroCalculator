@@ -42,6 +42,7 @@ def run(out):
         import platform
         record.update(platform=platform.platform(),machine=platform.machine(),frozen=bool(getattr(sys,"frozen",False)))
         app=application()
+        record["version"]=app.applicationVersion()
         if "--portable" in sys.argv:
             require(home()==Path(sys.executable).resolve().parent/"AeroData","Portable storage is not local")
         mark("Qt ready")

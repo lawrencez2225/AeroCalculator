@@ -12,8 +12,9 @@ RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\AeroCalculator"
 SetCompressor /SOLID lzma
 ShowInstDetails show
-VIProductVersion "0.1.0.1"
+VIProductVersion "0.1.0.2"
 VIAddVersionKey "ProductName" "AeroCalculator"
+VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "AeroCalculator Windows x64"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "2026 AeroCalculator contributors"

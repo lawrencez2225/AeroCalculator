@@ -6,7 +6,7 @@
 
 ![中文入门模式，九个计算模块](docs/screenshots/home.png)
 
-**开发版功能**　上图来自 `main` 分支。九张新插图、[新手教程](docs/screenshots/tutorial.png)、五位和 6/6A 系列翼型、面板敏感性检查及统一尺寸的输入框均在首版发布后加入。已发布的 [v0.1.0-beta.1](https://github.com/lawrencez2225/AeroCalculator/releases/tag/v0.1.0-beta.1) 仍保留原版内容。
+**[下载 v0.1.0-beta.2](https://github.com/lawrencez2225/AeroCalculator/releases/tag/v0.1.0-beta.2)**　新版加入九张插图、[新手教程](docs/screenshots/tutorial.png)、五位和 6/6A 系列翼型、DAT 导出、面板敏感性检查和统一尺寸的输入框。截图来自发布前的测试构建。
 
 [深色首页](docs/screenshots/home-dark.png) · [Windows 参数栏](docs/screenshots/naca.png) · [小窗口中的专业模式](docs/screenshots/compact.png) · [插图与生成说明](resources/illustrations/README.md)
 
@@ -16,9 +16,9 @@
 
 | 平台 | 下载文件 | 开始使用 |
 | --- | --- | --- |
-| Windows x64 | `AeroCalculator-Windows-x64-Portable.zip` | 解压到可写目录，运行 `AeroCalculator.exe`。数据保存在同级 `AeroData` |
-| Windows x64 | `AeroCalculator-Windows-x64-Setup.exe` | 选择空目录，完成当前用户安装 |
-| Apple Silicon Mac | `AeroCalculator-macOS-arm64.dmg` | 打开磁盘映像，将应用拖到 Applications |
+| Windows x64 | [便携版 ZIP](https://github.com/lawrencez2225/AeroCalculator/releases/download/v0.1.0-beta.2/AeroCalculator-Windows-x64-Portable.zip) | 解压到可写目录，运行 `AeroCalculator.exe`。数据保存在同级 `AeroData` |
+| Windows x64 | [安装版 EXE](https://github.com/lawrencez2225/AeroCalculator/releases/download/v0.1.0-beta.2/AeroCalculator-Windows-x64-Setup.exe) | 首次安装选择空目录，完成当前用户安装 |
+| Apple Silicon Mac | [安装包 DMG](https://github.com/lawrencez2225/AeroCalculator/releases/download/v0.1.0-beta.2/AeroCalculator-macOS-arm64.dmg) | 打开磁盘映像，将应用拖到 Applications |
 
 本预览版没有商业签名或 Apple 公证。请从本仓库获取，按 [发布说明](docs/RELEASE.md) 核对 SHA-256。保留操作系统安全保护。预览版用于教学和初步分析，重要工程决策需独立验证。
 
@@ -53,7 +53,7 @@
 
 AeroCalculator is a bilingual, offline Qt desktop workbench for aerodynamic and propulsion studies. Start with the included examples, switch between guided and professional modes, and inspect raw data, charts and solver diagnostics. Windows x64 and macOS arm64 packages are offered through [Releases](https://github.com/lawrencez2225/AeroCalculator/releases). See the [English guide](docs/ENGLISH.md) for installation, model limits and project storage.
 
-On `main`, choose **Tutorial** on the home screen or **F1 → Tutorial** in any module. The nine illustrations, guided exercises, five-digit and 6/6A-series section generators, panel comparisons and aligned input fields were added after beta.1.
+In [v0.1.0-beta.2](https://github.com/lawrencez2225/AeroCalculator/releases/tag/v0.1.0-beta.2), choose **Tutorial** on the home screen or **F1 → Tutorial** in any module. This version adds nine illustrated exercises, five-digit and 6/6A-series section generators, DAT export, panel comparisons and aligned input fields.
 
 ## 来源和许可
 

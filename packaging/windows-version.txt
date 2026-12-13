@@ -1,16 +1,16 @@
 VSVersionInfo(
-  ffi=FixedFileInfo(filevers=(0,1,0,1), prodvers=(0,1,0,1), mask=0x3F, flags=0x2,
+  ffi=FixedFileInfo(filevers=(0,1,0,2), prodvers=(0,1,0,2), mask=0x3F, flags=0x2,
                     OS=0x40004, fileType=0x1, subtype=0, date=(0,0)),
   kids=[
     StringFileInfo([StringTable('040904B0', [
       StringStruct('CompanyName', 'AeroCalculator contributors'),
       StringStruct('FileDescription', 'AeroCalculator desktop'),
-      StringStruct('FileVersion', '0.1.0-beta.1'),
+      StringStruct('FileVersion', '0.1.0-beta.2'),
       StringStruct('InternalName', 'AeroCalculator'),
       StringStruct('LegalCopyright', '2026 AeroCalculator contributors'),
       StringStruct('OriginalFilename', 'AeroCalculator.exe'),
       StringStruct('ProductName', 'AeroCalculator'),
-      StringStruct('ProductVersion', '0.1.0-beta.1')
+      StringStruct('ProductVersion', '0.1.0-beta.2')
     ])]),
     VarFileInfo([VarStruct('Translation', [1033,1200])])
   ]

@@ -3,6 +3,27 @@ import re
 from ruamel.yaml import YAML
 
 
+def test_release_versions_match_the_desktop_build():
+    from aerocalc import __build__, __version__
+    root=Path(__file__).resolve().parents[1]
+    tag="v"+__version__
+    notes=(root/"docs/RELEASE.md").read_text(encoding="utf-8")
+    notices=(root/"Third-Party-Notices.txt").read_text(encoding="utf-8")
+    assert notes.splitlines()[0]=="## AeroCalculator "+tag
+    assert notices.splitlines()[0]=="AeroCalculator "+__version__
+    assert "/releases/tag/"+tag in notices
+    assert f"/blob/{tag}/docs/USER_GUIDE.md" in notes
+    assert f"/blob/{tag}/docs/ENGLISH.md" in notes
+    numeric=f"{__version__.split('-')[0]}.{__build__}"
+    nsis=(root/"packaging/windows.nsi").read_text(encoding="utf-8")
+    assert f'VIProductVersion "{numeric}"' in nsis
+    resource=(root/"packaging/windows-version.txt").read_text(encoding="utf-8")
+    for key in ("filevers","prodvers"):
+        assert f"{key}=({numeric.replace('.',',')})" in resource
+    for key in ("FileVersion","ProductVersion"):
+        assert f"StringStruct('{key}', '{__version__}')" in resource
+
+
 def test_documentation_links_and_screenshots_are_present():
     root=Path(__file__).resolve().parents[1]
     for page in [root/"README.md", *(root/"docs").glob("*.md")]:
