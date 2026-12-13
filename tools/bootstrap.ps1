@@ -4,9 +4,12 @@ Enter-AeroToolIsolation
 if (-not (Test-Path -LiteralPath $Uv)) {
     $url = 'https://files.pythonhosted.org/packages/c6/3b/0c1e2fe29bb0d87f6ba80b278c70f1d6b773646b548c56e8c99c5e48ac4c/uv-0.13.15-py3-none-win_amd64.whl'
     $file = "$Dev\downloads\uv-0.13.15.whl"
-    curl.exe -fsSL --http1.1 --retry 3 --retry-all-errors --connect-timeout 15 --max-time 120 -o $file $url
+    $staging = "$Dev\temp\uv-bootstrap.whl"
+    curl.exe -fsSL --http1.1 --retry 3 --retry-all-errors --connect-timeout 15 --max-time 480 -o $staging $url
     if ($LASTEXITCODE) { throw 'Cannot download the uv wheel.' }
-    if ((Get-FileHash -LiteralPath $file).Hash -ne '6183584b554ee33119f58fde4fb7b30bbabc31515a8b4f6bcc7933dc9810c97b') { throw 'Unexpected uv wheel' }
+    if ((Get-FileHash -LiteralPath $staging).Hash -ne '6183584b554ee33119f58fde4fb7b30bbabc31515a8b4f6bcc7933dc9810c97b') { throw 'Unexpected uv wheel' }
+    Assert-AeroLocalPath $file
+    Copy-Item -LiteralPath $staging -Destination $file
     Register-AeroDownload $file $url
     $archive = [IO.Compression.ZipFile]::OpenRead($file)
     try {

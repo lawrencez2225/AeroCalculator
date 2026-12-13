@@ -80,6 +80,16 @@ def test_bad_checkpoint_is_not_silently_used(tmp_path):
         load_checkpoint(job.path, spec())
 
 
+def test_finite_but_modified_results_are_not_resumed(tmp_path):
+    job = ScanJob(spec(), directory=tmp_path)
+    job._record(fake_batch(spec(), [0]))
+    data = json.loads(job.path.read_text())
+    data["rows"][0]["net_thrust_kn"] *= 2.
+    job.path.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="checksum"):
+        load_checkpoint(job.path, spec())
+
+
 def test_worker_exception_is_reported(tmp_path, monkeypatch):
     monkeypatch.setattr(
         "gas_turbine_cycle.scans._new_backend", lambda m: 1 / 0

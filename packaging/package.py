@@ -4,6 +4,7 @@ from importlib.metadata import distribution, PackageNotFoundError
 from pathlib import Path
 import os
 import platform
+import plistlib
 import re
 import shutil
 import subprocess
@@ -93,6 +94,8 @@ def freeze():
           "--add-data",f"{ROOT/'examples'}:examples",
           "--collect-data","cantera","--collect-data","plotly",
           "--hidden-import","cantera.cti2yaml","--hidden-import","matplotlib.backends.backend_qtagg",
+          "--hidden-import","matplotlib.backends.backend_svg","--hidden-import","matplotlib.backends.backend_pdf",
+          "--hidden-import","matplotlib.backends.backend_agg","--hidden-import","matplotlib.backends.backend_mixed",
           "--hidden-import","PySide6.QtOpenGLWidgets","--hidden-import","PySide6.QtOpenGL",
           "--hidden-import","PySide6.QtSvg","--hidden-import","CoolProp.CoolProp"]
     for pkg in ("cantera","CoolProp","numpy","pandas","matplotlib","plotly","PySide6-Essentials"):
@@ -104,7 +107,9 @@ def freeze():
     for binary in (BUILD/"solvers").iterdir():
         if binary.is_file():
             args.extend(["--add-binary",f"{binary}:solvers"])
-    if not WIN:
+    if WIN:
+        args.extend(["--version-file",ROOT/"packaging/windows-version.txt"])
+    else:
         args.extend(["--target-arch","arm64","--osx-bundle-identifier","org.aerocalculator.desktop"])
     run(*args,ROOT/"packaging/launcher.py")
     package=DIST/("AeroCalculator" if WIN else "AeroCalculator.app")
@@ -144,11 +149,18 @@ def windows(package):
 
 
 def macos(package):
+    plist=package/"Contents/Info.plist"
+    info=plistlib.loads(plist.read_bytes())
+    info.update(CFBundleShortVersionString=__version__.split("-")[0],
+                CFBundleVersion="1",CFBundleDisplayName="AeroCalculator",
+                NSHighResolutionCapable=True,LSApplicationCategoryType="public.app-category.education")
+    plist.write_bytes(plistlib.dumps(info))
+    run("codesign","--force","--sign","-","--timestamp=none",package)
     run("codesign","--verify","--deep","--strict","--verbose=2",package)
     run("codesign","-dv","--verbose=2",package)
     binary=package/"Contents/MacOS/AeroCalculator"
     for file in [binary, *(package/"Contents/Frameworks/solvers").iterdir()]:
-        run("lipo","-verify_arch","arm64",file)
+        run("lipo",file,"-verify_arch","arm64")
         deps=subprocess.check_output(["otool","-L",file],text=True)
         print(deps)
         if any(path in deps for path in ("/opt/homebrew","/usr/local","/opt/X11","/Library/Frameworks/Python")):

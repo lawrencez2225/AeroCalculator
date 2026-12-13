@@ -140,6 +140,11 @@ def _solve_batch(spec, indices, backend=None):
     return rows
 
 
+def _rows_checksum(rows):
+    return sha256(json.dumps(rows, sort_keys=True, separators=(",", ":"),
+                             allow_nan=False).encode()).hexdigest()
+
+
 def load_checkpoint(path: Path, spec: ScanSpec):
     if not path.exists():
         return {}
@@ -148,7 +153,7 @@ def load_checkpoint(path: Path, spec: ScanSpec):
     try:
         data = json.loads(path.read_text("utf-8"))
         if (
-            data["schema"] != 1
+            data["schema"] != 2
             or data["signature"] != spec.signature
             or data["total"] != spec.total
         ):
@@ -188,6 +193,8 @@ def load_checkpoint(path: Path, spec: ScanSpec):
             ):
                 raise ValueError("Invalid checkpoint timing")
             rows[index] = row
+        if data.get("rows_sha256") != _rows_checksum(data["rows"]):
+            raise ValueError("Checkpoint point checksum mismatch")
         return rows
     except (KeyError, TypeError, json.JSONDecodeError) as error:
         raise ValueError("Malformed checkpoint") from error
@@ -239,12 +246,13 @@ class ScanJob:
         with self._lock:
             self._rows.update((row["index"], row) for row in rows)
             data = {
-                "schema": 1,
+                "schema": 2,
                 "signature": self.spec.signature,
                 "total": self.spec.total,
                 "spec": asdict(self.spec),
                 "rows": list(self._rows.values()),
             }
+            data["rows_sha256"] = _rows_checksum(data["rows"])
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temp = self.path.with_suffix(f".{uuid4().hex}.tmp")
         try:

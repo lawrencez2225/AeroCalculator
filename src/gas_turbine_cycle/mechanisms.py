@@ -163,9 +163,15 @@ def resolve_mechanism(
 ) -> MechanismSpec:
     metadata = mechanism_metadata(choice)
     if choice == "ndodecane-reitz":
+        import cantera as ct
+        # Cantera normally searches the launch directory first. A namesake
+        # file there must never silently change a built-in reference fuel.
+        packaged = Path(ct.__file__).resolve().parent / "data" / "nDodecane_Reitz.yaml"
+        if not packaged.is_file():
+            raise MechanismMissingError("Bundled n-dodecane mechanism missing")
         return MechanismSpec(
             "ndodecane-reitz",
-            "nDodecane_Reitz.yaml",
+            str(packaged),
             "nDodecane_IG",
             "c12h26",
             "o2",

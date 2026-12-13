@@ -28,22 +28,33 @@ def station_charts(run, stations):
 
 
 def cycle_map(p, base, run):
+    import CoolProp
     from gas_turbine_cycle.cycle import solve_cycle
     from gas_turbine_cycle.thermodynamics import AirProperties
     backend = AirProperties()
     grid = p["grid"]
     ratios = np.linspace(2, 60, grid)
     temps = np.linspace(1000, 1800, grid)
-    root = run.root / ("brayton-" + digest([__version__, p])[:16])
+    key = digest([__version__, CoolProp.__version__, p])
+    root = run.root / ("brayton-" + key[:16])
     eff, work, rows = [], [], []
     run.result["resumed"] = 0
     for i, temp in enumerate(temps):
         run.progress(i / grid, f"Brayton   {i+1} / {grid}")
         path = root / f"{i}.json"
+        line = None
         if path.exists():
-            line = read(path)
-            run.result["resumed"] += len(line)
-        else:
+            try:
+                saved = read(path)
+                if (len(saved["points"]) == grid
+                        and saved["digest"] == digest([key, i, saved["points"]])):
+                    line = saved["points"]
+                    run.result["resumed"] += len(line)
+            except (KeyError, ValueError, OSError, TypeError):
+                pass
+            if line is None:
+                run.warn("已重算损坏的循环断点。|Recomputed a damaged cycle checkpoint.")
+        if line is None:
             line = []
             for ratio in ratios:
                 run.check()
@@ -52,12 +63,14 @@ def cycle_map(p, base, run):
                                  issues=" ".join(value.issues),
                                  efficiency_pct=100*value.thermal_efficiency if value.valid else None,
                                  work_kJ_kg=value.net_work_j_per_kg/1000 if value.valid else None))
-            write(path, line)
+            write(path, {"points":line,"digest":digest([key, i, line])})
         eff.append([v["efficiency_pct"] for v in line])
         work.append([v["work_kJ_kg"] for v in line])
         rows.extend(line)
     run.table("cycle_map", rows)
     failed = sum(not row["valid"] for row in rows)
+    if not run.result["metrics"]:
+        run.metric("有效工况|Valid points",f"{len(rows)-failed} / {len(rows)}")
     if failed:
         run.warn(f"{failed} 个工况无效，热图中留空。|{failed} invalid points are blank in the map.")
     for title, z, unit in (("热效率分布|Efficiency map", eff, "%"), ("净比功分布|Net work map", work, "kJ/kg")):
@@ -70,7 +83,12 @@ def brayton(p, run):
     base = inputs("cycle", p)
     real, ideal = (solve_cycle(base, ideal=flag) for flag in (False, True))
     if not real.valid or not ideal.valid:
-        raise ValueError(" · ".join(real.issues + ideal.issues))
+        why = " · ".join(dict.fromkeys(real.issues + ideal.issues))
+        if not p["map"]:
+            raise ValueError(why)
+        run.warn(f"单点无解，仅显示扫描。{why}|Invalid reference point. Map only. {why}")
+        cycle_map(p, base, run)
+        return
     run.metric(THERMAL, real.thermal_efficiency*100, "%")
     run.metric("理想热效率|Ideal efficiency", ideal.thermal_efficiency*100, "%")
     run.metric("净比功|Specific net work", real.net_work_j_per_kg/1000, "kJ/kg")
@@ -171,7 +189,13 @@ def engine_scan(p, base, run):
     from gas_turbine_cycle.scans import ScanJob, make_spec
     from gas_turbine_cycle.turbofan_ui import map_table
     spec = make_spec(base, p["mechanism"], p["study"], p["grid"])
-    job = ScanJob(spec, workers=p["workers"], directory=run.root/"checkpoints").start()
+    options=dict(workers=p["workers"],directory=run.root/"checkpoints")
+    try:
+        job=ScanJob(spec,**options)
+    except ValueError:
+        run.warn("断点不完整，已重新进行扫描。|Invalid checkpoint. Recomputed the map.")
+        job=ScanJob(spec,resume=False,**options)
+    job.start()
     try:
         while job.snapshot()["status"] == "running":
             info = job.snapshot()
@@ -186,10 +210,15 @@ def engine_scan(p, base, run):
     if job.status != "complete":
         raise ValueError(job.error or job.status)
     grid = job.result()
+    if not run.result["metrics"]:
+        run.metric("有效工况|Valid points", f"{np.count_nonzero(grid.valid_mask)} / {spec.total}")
+    if p["study"]=="altitude_mach":
+        run.note("高度扫描统一采用标准大气。|Altitude sweeps use the standard atmosphere.")
     run.result["resumed"] = job.resumed_points
     run.table("engine_map", map_table(grid).to_dict("records"))
     if grid.issue_counts:
-        run.warn("扫描中存在无效点 · Invalid map points: " + str(dict(grid.issue_counts)))
+        counts = ", ".join(f"{code} × {n}" for code,n in grid.issue_counts)
+        run.warn(f"无效点在热图中留空。{counts}|Invalid points are blank in the map. {counts}")
     for title, z, unit in (("净推力分布|Thrust map",grid.net_thrust_kn,"kN"),
                            ("耗油率分布|TSFC map",grid.tsfc_kg_per_kn_h,"kg/(kN·h)")):
         run.heat(title, LABELS[grid.x_name], LABELS[grid.y_name], grid.x_values, grid.y_values, z, unit)
@@ -207,7 +236,12 @@ def extended(p, run):
     run.progress(.01, "燃烧平衡|Combustion equilibrium")
     result = solve_turbofan(base, combustion=CanteraCombustionBackend(spec))
     if not result.valid:
-        raise ValueError(" · ".join(result.issues))
+        why = " · ".join(result.issues)
+        if p["study"] in ("point","finite"):
+            raise ValueError(why)
+        run.warn(f"单点无解，仅显示扫描。{why}|Invalid reference point. Map only. {why}")
+        engine_scan(p, base, run)
+        return
     run.metric(NET, result.thrust.net_thrust_n/1000, "kN")
     run.metric("TSFC", result.metrics.tsfc_kg_per_kn_h, "kg/(kN·h)")
     run.metric("燃油流量|Fuel flow", result.metrics.fuel_mass_flow_kg_s, "kg/s")
@@ -221,6 +255,8 @@ def extended(p, run):
     run.table("combustion", [{k:v for k,v in asdict(result.combustion).items()
                               if not isinstance(v, (dict, tuple))}])
     run.note("双轴分排设计点，未进行固定几何非设计点匹配。|Two-spool separate-exhaust design point. No fixed-geometry off-design matching.")
+    if not p["flight_mach"]:
+        run.note("静止工况有推力，推进有用功率 F·V 为零，总效率因此为零。|At rest the engine makes thrust but useful propulsive power F·V and overall efficiency are zero.")
     if not spec.supports_nox:
         run.note("正十二烷回退机理不代表 Jet-A HyChem，不提供 NOx。|Built-in n-dodecane is a fallback fuel with no NOx prediction.")
     else:

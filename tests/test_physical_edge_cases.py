@@ -53,3 +53,28 @@ def test_negligible_positive_nozzle_pressure_head():
     assert 0 < state.mach < 1e-6
     with pytest.raises(ValueError):
         solve_nozzle(500., ambient, ambient, 20.)
+
+
+def test_reference_mechanism_cannot_be_replaced_by_launch_directory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "nDodecane_Reitz.yaml").write_text("incorrect fuel")
+    result=burn(1800.)
+    assert result.valid
+    assert result.fuel_air_ratio == pytest.approx(.04371, abs=1.e-5)
+
+
+def test_invalid_design_point_does_not_erase_other_cycles(tmp_path):
+    from aerocalc.config import defaults
+    from aerocalc.core import calculate, Run, read, write
+    p=defaults("cycle") | dict(map=True, inlet_temperature_k=330., pressure_ratio=60.,
+                               turbine_inlet_temperature_k=1000.)
+    a=calculate("cycle",p,Run(tmp_path))
+    assert any("NO_HEAT_ADDITION" in w for w in a["warnings"])
+    assert len(a["tables"]["cycle_map"])==441
+    assert any(r["valid"] for r in a["tables"]["cycle_map"])
+    path=next(tmp_path.glob("brayton-*/5.json"))
+    corrupt=read(path)
+    corrupt["points"][0]["efficiency_pct"]=230.
+    write(path,corrupt)
+    b=calculate("cycle",p,Run(tmp_path))
+    assert b["resumed"]==420 and b["tables"]==a["tables"]

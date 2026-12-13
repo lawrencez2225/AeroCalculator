@@ -76,7 +76,10 @@ def test_windows():
     check((base/"AeroData/preferences.json").is_file(),"Missing portable preferences")
     setup=OUT/"AeroCalculator-Windows-x64-Setup.exe"
     destination=TEST/"用户程序 App"
-    run(setup,"/S",f"/D={destination}")
+    # NSIS consumes the entire unquoted remainder following /D=, including
+    # spaces. Pass a Windows command line directly to CreateProcess, no shell.
+    subprocess.run(f'"{setup}" /S /D={destination}',executable=str(setup),
+                   check=True,shell=False,timeout=240)
     exe=destination/"AeroCalculator.exe"
     check(exe.is_file() and not (destination/"portable.flag").exists(),"Custom installation failed")
     check((destination/"_internal/licenses/Third-Party-Notices.txt").is_file(),"Notices missing")
@@ -89,12 +92,13 @@ def test_windows():
     run(setup,"/S")
     check(exe.is_file(),"In-place reinstall failed")
     check(hashlib.sha256(personal.read_bytes()).hexdigest()==before,"In-place upgrade touched a project")
-    run(destination/"Uninstall.exe","/S",f"_?={destination}")
-    for _ in range(40):
-        if not exe.exists():
+    run(destination/"Uninstall.exe","/S")
+    for _ in range(100):
+        if not exe.exists() and not (destination/"_internal").exists() and not (destination/"Uninstall.exe").exists():
             break
         time.sleep(.5)
-    check(not exe.exists() and not (destination/"_internal").exists(),"Uninstall did not remove program files")
+    check(not exe.exists() and not (destination/"_internal").exists()
+          and not (destination/"Uninstall.exe").exists(),"Uninstall did not remove program files")
     for f in (project,personal):
         check(hashlib.sha256(f.read_bytes()).hexdigest()==before,"Uninstall touched a project")
     try:

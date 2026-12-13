@@ -25,6 +25,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/prepare
       - run: python -m pytest -q
+      - name: Test isolated development cleanup and retention
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tools/test_cleanup.ps1
       - name: Run the offline application with real worker processes
         env:
           AEROCALCULATOR_HOME: ${{ runner.temp }}/aero-test

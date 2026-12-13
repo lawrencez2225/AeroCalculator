@@ -17,7 +17,8 @@ function Assert-AeroLocalPath([string]$Path) {
         $at = [IO.Path]::GetDirectoryName($at)
     }
 }
-if (-not $IsWindows -or $Dev -notlike 'D:\*') { throw 'Local environment requires PowerShell 7 and a D: project.' }
+if ([Environment]::OSVersion.Platform -ne 'Win32NT' -or $Dev -notlike 'D:\*') { throw 'Local environment requires a Windows project on D:.' }
+if ($Action -eq 'Enter' -and $PSVersionTable.PSVersion.Major -lt 7) { throw 'Development uses PowerShell 7. Preview/Cache/Clean also support Windows PowerShell 5.1.' }
 Assert-AeroLocalPath $Dev
 if (-not (Test-Path -LiteralPath $Dev)) {
     if ($Action -ne 'Enter') { Write-Output 'No project-managed environment remains.'; return }
@@ -30,16 +31,18 @@ $manifest = Get-Content -LiteralPath $Marker -Raw | ConvertFrom-Json
 if ($manifest.owner -ne 'AeroCalculator-local-v1' -or $manifest.root -ne $Dev -or ($manifest.directories -join '|') -ne ($Parts -join '|')) { throw "Incorrect ownership manifest: $Marker" }
 foreach ($asset in $manifest.downloads) {
     Assert-AeroLocalPath $asset.path
-    if ($asset.path -notlike "$Dev\downloads\*") { throw 'Invalid download entry.' }
+    if ([IO.Path]::GetFullPath($asset.path) -ne $asset.path -or
+        -not $asset.path.StartsWith("$Dev\downloads\",[StringComparison]::OrdinalIgnoreCase) -or
+        $asset.sha256 -notmatch '^[0-9a-fA-F]{64}$') { throw 'Invalid download entry.' }
 }
 foreach ($part in $Parts) { Assert-AeroLocalPath (Join-Path $Dev $part) }
 if ($Action -ne 'Enter') {
     # Inspect every level without following junctions or symlinks.
     function Measure-AeroFolder([string]$Folder) {
         [long]$total = 0
-        foreach ($entry in Get-ChildItem -Force -LiteralPath $Folder) {
+        foreach ($entry in ([IO.DirectoryInfo]$Folder).EnumerateFileSystemInfos()) {
             if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Link refused: $($entry.FullName)" }
-            if ($entry.PSIsContainer) { $total += Measure-AeroFolder $entry.FullName } else { $total += $entry.Length }
+            if ($entry.Attributes -band [IO.FileAttributes]::Directory) { $total += Measure-AeroFolder $entry.FullName } else { $total += $entry.Length }
         }
         return $total
     }
@@ -53,6 +56,18 @@ if ($Action -ne 'Enter') {
         Write-Output "$($file.Name)  $amount bytes"
         if ($file.Name -in $selected) { $size += $amount; $targets += $file.FullName }
     }
+    $known = @{}
+    foreach ($asset in $manifest.downloads) {
+        if ($known.ContainsKey($asset.path)) { throw 'Duplicate download manifest entry.' }
+        $known[$asset.path] = $asset.sha256
+    }
+    if (Test-Path -LiteralPath "$Dev\downloads") {
+        foreach ($file in Get-ChildItem -LiteralPath "$Dev\downloads" -File -Recurse -Force) {
+            if (-not $known.ContainsKey($file.FullName)) { throw "Unknown download preserved: $($file.FullName)" }
+            if ((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash -ne $known[$file.FullName]) { throw "Changed download preserved: $($file.FullName)" }
+        }
+    }
+    Write-Output "$($known.Count) registered downloads. Checked all present files."
     if ($Action -eq 'Preview') { Write-Output "$size bytes total"; return }
     foreach ($target in $targets) {
         Assert-AeroLocalPath $target
@@ -64,6 +79,10 @@ if ($Action -ne 'Enter') {
         Remove-Item -LiteralPath $Marker -Force
         [IO.Directory]::Delete($Dev,$false)
         if (Test-Path -LiteralPath $Dev) { throw 'Incomplete cleanup.' }
+    } elseif ($Action -eq 'Cache') {
+        foreach ($directory in @('cache','temp')) {
+            if (Test-Path -LiteralPath (Join-Path $Dev $directory)) { throw "Residual files in $directory" }
+        }
     }
     Write-Output "Cleared $size bytes of managed files."
     return
@@ -71,6 +90,7 @@ if ($Action -ne 'Enter') {
 foreach ($part in $Parts) { [void][IO.Directory]::CreateDirectory((Join-Path $Dev $part)) }
 $env:AERO_DEV = $Dev
 $env:TMP = $env:TEMP = $env:TMPDIR = "$Dev\temp"
+$env:SQLITE_TMPDIR = "$Dev\temp"
 $env:GH_NO_UPDATE_NOTIFIER = $env:GH_NO_EXTENSION_UPDATE_NOTIFIER = $env:GH_PROMPT_DISABLED = '1'
 $env:GIT_TERMINAL_PROMPT = '0'
 $env:GIT_LFS_SKIP_SMUDGE = '1'
@@ -113,7 +133,8 @@ function Enter-AeroToolIsolation {
 }
 function Register-AeroDownload([string]$Path,[string]$Source) {
     Assert-AeroLocalPath $Path
-    if ($Path -notlike "$Dev\downloads\*") { throw 'Download outside staging area' }
+    if ([IO.Path]::GetFullPath($Path) -ne $Path -or
+        -not $Path.StartsWith("$Dev\downloads\",[StringComparison]::OrdinalIgnoreCase)) { throw 'Download outside staging area' }
     $m = Get-Content -LiteralPath $Marker -Raw | ConvertFrom-Json
     $m.downloads = @($m.downloads | Where-Object path -ne $Path) + @([ordered]@{
         source=$Source; path=$Path; sha256=(Get-FileHash -LiteralPath $Path).Hash
