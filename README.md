@@ -51,4 +51,4 @@ AeroCalculator is a bilingual, offline Qt desktop workbench for aerodynamic and 
 
 本项目整体采用 GPL-3.0-only。两个原始仓库各自保留，建模代码的提交版本、改动和数值基准见 [来源记录](docs/SOURCES.md)。Apache-2.0 声明、求解器及其他依赖的原有许可见 [第三方声明](Third-Party-Notices.txt)。机器学习代理、反设计与多学科优化不在本版功能范围内。
 
-[自动检查](https://github.com/lawrencez2225/AeroCalculator/actions/workflows/tests.yml) · [双平台打包](https://github.com/lawrencez2225/AeroCalculator/actions/workflows/packages.yml)
+[首版验收记录 / Beta test results](docs/ACCEPTANCE.md) · [自动检查](https://github.com/lawrencez2225/AeroCalculator/actions/workflows/tests.yml) · [双平台打包](https://github.com/lawrencez2225/AeroCalculator/actions/workflows/packages.yml)

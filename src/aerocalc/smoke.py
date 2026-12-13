@@ -66,6 +66,13 @@ def run(out):
             for _ in range(4):
                 events()
                 time.sleep(.025)
+            # Qt can misread the GL child on a high-DPI Windows desktop when
+            # QWidget.grab() initiates the first readback. Resolve its frame
+            # before asking Qt to composite the whole window for the evidence.
+            if name == "wing" and hasattr(w.page.drawing, "grabFramebuffer"):
+                drawing = w.page.drawing
+                require(drawing.isValid(), "Invalid wing OpenGL context")
+                require(not drawing.grabFramebuffer().isNull(), "Missing wing framebuffer")
             require(w.grab().save(str(out/(name+".png"))),"Screenshot unavailable")
         def finish(timeout=180):
             end=time.monotonic()+timeout
@@ -102,8 +109,6 @@ def run(out):
                 drawing=w.page.drawing
                 record["wing_view"]=type(drawing).__name__
                 require(len(drawing.mesh)>0,"Missing 3D wing geometry")
-                if hasattr(drawing,"isValid"):
-                    require(drawing.isValid(),"Invalid wing OpenGL context")
             w.set_step(1)
             w.page.run_button.click()
             finish()
