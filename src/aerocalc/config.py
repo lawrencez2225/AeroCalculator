@@ -114,7 +114,7 @@ def option(key, label, default, options, advanced=False):
     return Field(key, label, default, options=options, advanced=advanced)
 
 
-def model_field(field):
+def model_field(field, module):
     k, v = field.name, field.default
     if k == "ambient_mode":
         return option(k, LABELS[k], v, {"isa": "标准大气|ISA", "manual": "手动|Manual"})
@@ -124,10 +124,17 @@ def model_field(field):
         return option(k, LABELS[k], v, ON_OFF, True)
     unit = next((u for suffix, u in (("_k", "K"), ("_pa", "Pa"), ("_kg_s", "kg/s"),
                  ("_m", "m"), ("_kg", "J/kg")) if k.endswith(suffix)), "")
-    advanced = k.endswith(("efficiency", "recovery")) or k.startswith(("fuel_", "manual_"))
+    advanced = (k.endswith(("efficiency", "recovery")) and module != "cycle") or k.startswith("fuel_")
     bounds = {"altitude_m": (0, 15000), "flight_mach": (0, 5), "bypass_ratio": (0, 100),
               "pressure_ratio": (1, 100), "fan_pressure_ratio": (1, 10),
-              "overall_pressure_ratio": (1, 100)}
+              "core_fan_pressure_ratio": (1, 10), "overall_pressure_ratio": (1, 100)}
+    if module == "cycle":
+        bounds.update(inlet_temperature_k=(250, 330), inlet_pressure_pa=(50000, 150000),
+                      pressure_ratio=(2, 60), turbine_inlet_temperature_k=(1000, 1800),
+                      compressor_efficiency=(.7, 1), turbine_efficiency=(.7, 1))
+    elif module == "engine":
+        from gas_turbine_cycle.cases import BOUNDS
+        bounds.update(BOUNDS)
     default = (1e-9, 1) if k.endswith(("efficiency", "recovery")) else (1e-6, 1e10)
     return Field(k, LABELS[k], v, unit, *bounds.get(k, default), advanced=advanced)
 
@@ -136,7 +143,7 @@ def model_field(field):
 def schema(module):
     f = Field
     if module in MODELS:
-        group = [model_field(v) for v in fields(MODELS[module])]
+        group = [model_field(v, module) for v in fields(MODELS[module])]
         if module == "cycle":
             group.extend([option("map", "压比与温度热图|Performance map", False, ON_OFF),
                           option("grid", "网格分辨率|Grid", 21, GRID, True)])

@@ -22,12 +22,12 @@ jobs:
       QT_QPA_PLATFORM: offscreen
       MPLBACKEND: Agg
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/prepare
       - run: python -m pytest -q
       - name: Fetch public numerical baseline
         if: runner.os == 'macOS'
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: lawrencez2225/XFOIL-Designer-Public
           ref: b287acdbfc686e7665bd1ff92f4bb989942205a9

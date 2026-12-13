@@ -7,7 +7,7 @@ These are deliberately transparent teaching models, not component-map solvers.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import exp, isfinite, log, sqrt
+from math import exp, expm1, isfinite, log, log1p, sqrt
 from typing import Literal
 
 from .models import StatePoint
@@ -156,10 +156,11 @@ def solve_nozzle(
         if mode == "convergent"
         else ambient_pressure
     )
-    exit_temperature = total_temperature * (
-        exit_pressure / total_pressure
-    ) ** ((g - 1) / g)
-    velocity = sqrt(2 * gas.cp * (total_temperature - exit_temperature))
+    # Use the pressure difference directly. Near pressure equality the
+    # rounded temperatures may be identical despite a nonzero enthalpy drop.
+    log_tr = -((g - 1) / g) * log1p((total_pressure - exit_pressure) / exit_pressure)
+    exit_temperature = total_temperature * exp(log_tr)
+    velocity = sqrt(2 * gas.cp * total_temperature * -expm1(log_tr))
     mach = velocity / sqrt(g * gas.gas_constant * exit_temperature)
     flux = exit_pressure / (gas.gas_constant * exit_temperature) * velocity
     area = mass_flow / flux

@@ -15,11 +15,11 @@ jobs:
         os: [windows-2025, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - uses: msys2/setup-msys2@v2
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
         if: runner.os == 'Windows'
         with:
           msystem: UCRT64
@@ -32,7 +32,7 @@ jobs:
           python tools/build_native.py
       - if: runner.os == 'macOS'
         run: FC=gfortran-15 CC=gcc-15 python tools/build_native.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: solvers-${{ runner.os }}
           path: build/solvers/

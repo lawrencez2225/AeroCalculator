@@ -438,8 +438,8 @@ class CanteraCombustionBackend:
             _HP_ENTHALPY_ABSOLUTE_TOLERANCE_J_PER_KG,
             _HP_ENTHALPY_RELATIVE_TOLERANCE * abs(enthalpy_j_per_kg),
         )
+        self._gas.HP = enthalpy_j_per_kg, pressure_pa
         for _ in range(_HP_MAX_REFINEMENT_ITERATIONS):
-            self._gas.HP = enthalpy_j_per_kg, pressure_pa
             actual_enthalpy = float(self._gas.enthalpy_mass)
             if (
                 not all(
@@ -452,6 +452,16 @@ class CanteraCombustionBackend:
                 raise ValueError("Cantera returned an invalid HP state")
             if abs(actual_enthalpy - enthalpy_j_per_kg) <= enthalpy_tolerance:
                 break
+            # Repeating HP can return exactly the same state at Cantera's
+            # internal tolerance. At fixed pressure and frozen composition
+            # dh/dT = cp. Refine T against the original shaft-work tolerance.
+            cp = float(self._gas.cp_mass)
+            if not isfinite(cp) or cp <= 0:
+                raise ValueError("Invalid heat capacity during HP refinement")
+            t = self._gas.T + (enthalpy_j_per_kg - actual_enthalpy) / cp
+            if t <= 0 or not isfinite(t):
+                raise ValueError("Invalid HP temperature correction")
+            self._gas.TP = t, pressure_pa
         else:
             raise ValueError(
                 "Cantera HP state did not converge to the requested enthalpy"
@@ -571,15 +581,21 @@ class CanteraCombustionBackend:
                     (h_mixture, y_mixture, element_input),
                 )
 
-            low_residual, _, _ = evaluate(FAR_MIN)
-            high_residual, _, _ = evaluate(FAR_MAX)
+            low = FAR_MIN
+            high = FAR_MAX
+            low_residual, _, _ = evaluate(low)
+            high_residual, _, _ = evaluate(high)
+            # The temperature decreases again on the fuel-rich branch.
+            # Two cold endpoints do not exclude a lean solution. Keep the
+            # original bisection grid for already bracketed reference cases.
+            if low_residual < 0.0 and high_residual < 0.0:
+                high = min(high, _stoichiometric_far(self._gas, self.mechanism))
+                high_residual, _, _ = evaluate(high)
             if low_residual * high_residual > 0.0:
                 return self._failed_result(
                     "COMBUSTION_FAR_NOT_BRACKETED", fuel_lhv_j_per_kg
                 )
 
-            low = FAR_MIN
-            high = FAR_MAX
             far = low
             final_data = None
             equivalence_ratio = 0.0
@@ -593,6 +609,10 @@ class CanteraCombustionBackend:
                 else:
                     low = far
                     low_residual = residual
+            else:
+                return self._failed_result(
+                    "COMBUSTION_EQUILIBRIUM_FAILED", fuel_lhv_j_per_kg
+                )
 
             assert final_data is not None
             h_mixture, y_mixture, element_input = final_data
