@@ -185,7 +185,7 @@ def simple(module, p, run):
             run.lines(title, "BPR", unit, *[[k, [s["bypass_ratio"] for s in rows], [s.get(k) for s in rows]] for k in fields_])
 
 
-def engine_scan(p, base, run):
+def engine_scan(p, base, run, backend):
     from gas_turbine_cycle.scans import ScanJob, make_spec
     from gas_turbine_cycle.turbofan_ui import map_table
     spec = make_spec(base, p["mechanism"], p["study"], p["grid"])
@@ -215,7 +215,21 @@ def engine_scan(p, base, run):
     if p["study"]=="altitude_mach":
         run.note("高度扫描统一采用标准大气。|Altitude sweeps use the standard atmosphere.")
     run.result["resumed"] = job.resumed_points
-    run.table("engine_map", map_table(grid).to_dict("records"))
+    rows = map_table(grid).to_dict("records")
+    outside = 0
+    # Keep the inlet used by each worker. Altitude and OPR can place the
+    # compressed air outside a species fit even for a valid reference case.
+    for point in job.snapshot()["rows"]:
+        row = rows[point["index"]]
+        temperature = point.get("burner_inlet_K")
+        row["burner_inlet_K"] = temperature
+        limits = backend.temperature_extrapolations(temperature,"air") if temperature is not None else []
+        row["air_extrapolation"] = ", ".join(f"{name} [{lo:g}, {hi:g}] K" for name,lo,hi in limits)
+        outside += bool(limits)
+    if outside:
+        run.warn(f"{outside} 个扫描点超出进口空气热力学拟合范围，详见发动机热图数据表。|"
+                 f"{outside} points use extrapolated inlet air properties. See the engine map table.")
+    run.table("engine_map", rows)
     if grid.issue_counts:
         counts = ", ".join(f"{code} × {n}" for code,n in grid.issue_counts)
         run.warn(f"无效点在热图中留空。{counts}|Invalid points are blank in the map. {counts}")
@@ -228,6 +242,28 @@ def engine_scan(p, base, run):
         run.heat(title, axis(grid.x_name), axis(grid.y_name), grid.x_values, grid.y_values, z, unit)
 
 
+def check_temperature_ranges(backend, run, states):
+    """Keep converged values and show precisely which fits were extrapolated."""
+    rows = []
+    for stage, temperature, stream in states:
+        groups = {}
+        for species, low, high in backend.temperature_extrapolations(temperature,stream):
+            rows.append(dict(chemistry_stage=stage, species=species, temperature_K=temperature,
+                             fit_min_K=low, fit_max_K=high))
+            groups.setdefault((low,high),[]).append(species)
+        for (low,high),names in groups.items():
+            label = {"fuel":("燃料","Fuel"), "inlet":("燃烧室进口","Burner inlet"),
+                     "equilibrium":("燃烧室出口","Burner outlet"), "primary":("主燃区","Primary zone"),
+                     "diluted":("掺混后","After dilution")}[stage]
+            names_text = ", ".join(names[:5])+(" …" if len(names)>5 else "")
+            run.warn(f"{label[0]} {temperature:.1f} K 超出 {names_text} 的热力学拟合范围 "
+                     f"{low:g}–{high:g} K。涉及这些组分的结果使用了外推值。|"
+                     f"{label[1]} at {temperature:.1f} K is outside the {low:g}–{high:g} K "
+                     f"thermodynamic range of {names_text}. Their properties are extrapolated.")
+    if rows:
+        run.table("thermo_limits",rows)
+
+
 def extended(p, run):
     from gas_turbine_cycle import turbofan_ui as tables
     from gas_turbine_cycle.turbofan import solve_turbofan
@@ -238,13 +274,20 @@ def extended(p, run):
     spec = resolve_mechanism(p["mechanism"])
     run.result["mechanism"] = mechanism_fingerprint(p["mechanism"])
     run.progress(.01, "燃烧平衡|Combustion equilibrium")
-    result = solve_turbofan(base, combustion=CanteraCombustionBackend(spec))
+    backend = CanteraCombustionBackend(spec)
+    result = solve_turbofan(base, combustion=backend)
+    states = [("fuel",base.fuel_temperature_k,"fuel")]
+    if "3" in result.stations:
+        states.append(("inlet",result.stations["3"].temperature_k,"air"))
+    if "4" in result.stations:
+        states.append(("equilibrium",result.stations["4"].temperature_k,"products"))
     if not result.valid:
         why = " · ".join(result.issues)
         if p["study"] in ("point","finite"):
             raise ValueError(why)
         run.warn(f"单点无解，仅显示扫描。{why}|Invalid reference point. Map only. {why}")
-        engine_scan(p, base, run)
+        check_temperature_ranges(backend,run,states)
+        engine_scan(p, base, run, backend)
         return
     run.metric(NET, result.thrust.net_thrust_n/1000, "kN")
     run.metric("TSFC", result.metrics.tsfc_kg_per_kn_h, "kg/(kN·h)")
@@ -274,11 +317,14 @@ def extended(p, run):
         if rate.points:
             run.table("finite_rate", tables.finite_rate_table(rate).to_dict("records"))
             for point in rate.points:
+                states.extend([("primary",point.primary_temperature_k,"products"),
+                               ("diluted",point.diluted_temperature_k,"products")])
                 if point.issues:
                     run.warn(" · ".join(point.issues))
         run.note("均相反应器只表示机理趋势，不能用于排放认证。|Homogeneous reactor trends are not certified emissions.")
     elif p["study"] != "point":
-        engine_scan(p, base, run)
+        engine_scan(p, base, run, backend)
+    check_temperature_ranges(backend,run,states)
 
 
 def compute(module, p, run):

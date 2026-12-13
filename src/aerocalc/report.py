@@ -22,6 +22,7 @@ TABLES = dict(
     engine_map="发动机热图|Engine map", spools="轴功平衡|Spools", thrust="推力|Thrust",
     metrics="性能指标|Metrics", composition="平衡组分|Equilibrium species", combustion="燃烧|Combustion",
     finite_rate="有限速率|Finite rate", verification="校核|Verification", comparison="对比|Comparison",
+    thermo_limits="热力学外推|Extrapolated properties",
 )
 
 

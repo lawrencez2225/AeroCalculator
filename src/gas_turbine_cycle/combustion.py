@@ -377,6 +377,31 @@ class CanteraCombustionBackend:
         self.mechanism = mechanism
         self._gas = _new_solution(mechanism)
 
+    def temperature_extrapolations(
+        self, temperature_k: float, stream: str = "products"
+    ) -> list[tuple[str, float, float]]:
+        """List species whose thermodynamic fits do not cover a reported state.
+
+        An equilibrium iteration can temporarily be hotter than the result.
+        Evaluate only the final state, without changing the solver or its gas.
+        """
+        if not isfinite(temperature_k):
+            return []
+        if stream == "fuel":
+            names = [self.mechanism.fuel_species]
+        elif stream == "air":
+            names = list(self._air_mole_fractions)
+        elif stream == "products":
+            names = self._gas.species_names
+        else:
+            raise ValueError("Unknown chemistry stream")
+        outside = []
+        for name in names:
+            fit = self._gas.species(name).thermo
+            if not fit.min_temp <= temperature_k <= fit.max_temp:
+                outside.append((name, fit.min_temp, fit.max_temp))
+        return outside
+
     @property
     def _air_mole_fractions(self) -> dict[str, float]:
         return {

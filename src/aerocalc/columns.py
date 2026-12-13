@@ -7,6 +7,10 @@ from .core import tr
 
 HEADERS = {k: "|".join(v) for k, v in _DISPLAY_LABELS.items()}
 HEADERS.update({
+    "chemistry_stage":"燃烧阶段|Combustion stage",
+    "burner_inlet_K":"燃烧室进口温度 / K|Burner inlet / K",
+    "air_extrapolation":"空气组分外推及拟合范围|Extrapolated air species and fit limits",
+    "fit_min_K":"拟合温度下限 / K|Lower limit / K", "fit_max_K":"拟合温度上限 / K|Upper limit / K",
     "quantity": "物理量|Quantity",
     "point": "工况|Case", "point_index":"序号|Point", "status": "诊断|Status",
     "reason": "原因|Reason", "issue":"原因|Reason", "valid":"有效|Valid",
@@ -62,6 +66,8 @@ HEADERS.update({
 })
 VALUES = {k: "|".join(v) for k, v in _DISPLAY_VALUES.items()}
 VALUES.update({
+    "fuel":"燃料|Fuel", "inlet":"燃烧室进口|Burner inlet", "equilibrium":"燃烧室出口|Burner outlet",
+    "primary":"主燃区|Primary zone", "diluted":"掺混后|After dilution",
     "upper": "上表面|Upper", "lower": "下表面|Lower", "wake":"尾迹|Wake",
     "ok":"通过|OK", "invalid":"无效|Invalid", "suspect":"存疑|Suspect",
     "unchecked":"未检查|Unchecked", "direct":"直接求解|Direct",
@@ -85,7 +91,7 @@ def display_value(key, value, lang):
         return tr("合计|Total",lang)
     if key in ("x_name","y_name"):
         return tr(LABELS.get(value,value),lang)
-    if key in ("surface","status","section_method","section_status","kind","mode","stream",
+    if key in ("surface","status","section_method","section_status","kind","mode","stream","chemistry_stage",
                "cycle","role","component","spool","nozzle","metric","map_kind"):
         return tr(VALUES.get(value,value),lang)
     return value

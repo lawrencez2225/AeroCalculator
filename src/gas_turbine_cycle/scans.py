@@ -123,6 +123,7 @@ def _solve_batch(spec, indices, backend=None):
                 "index": index,
                 "valid": result.valid,
                 "issues": list(result.issues),
+                "burner_inlet_K": (result.stations["3"].temperature_k if result.valid else None),
                 "net_thrust_kn": (
                     result.thrust.net_thrust_n / 1000 if result.valid else None
                 ),
@@ -172,6 +173,10 @@ def load_checkpoint(path: Path, spec: ScanSpec):
                 isinstance(x, str) for x in row["issues"]
             ):
                 raise ValueError("Invalid checkpoint issues")
+            temperature = row.get("burner_inlet_K")
+            if temperature is not None and (not row["valid"] or type(temperature) not in (int,float)
+                    or not math.isfinite(temperature) or temperature<=0):
+                raise ValueError("Invalid burner inlet temperature")
             for key in (
                 "net_thrust_kn",
                 "specific_thrust_n_per_kg_s",

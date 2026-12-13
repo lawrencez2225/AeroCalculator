@@ -21,6 +21,30 @@ def spec():
     )
 
 
+def test_inlet_extrapolation_follows_actual_map_points_and_checkpoint(tmp_path,monkeypatch):
+    from aerocalc.config import defaults
+    from aerocalc.core import calculate,Run
+    from gas_turbine_cycle import scans
+
+    original = scans.make_spec
+
+    def four_points(*args):
+        return replace(original(*args),x_values=(0.,.78),y_values=(0.,15000.))
+
+    monkeypatch.setattr(scans,"make_spec",four_points)
+    p = defaults("engine")|dict(study="altitude_mach",workers=1,overall_pressure_ratio=2.,
+                                bypass_ratio=0.)
+    result = calculate("engine",p,Run(tmp_path))
+    rows = result["tables"]["engine_map"]
+    assert len(rows)==4 and all(row["valid"] for row in rows)
+    assert not rows[0]["air_extrapolation"] and "n2" in rows[2]["air_extrapolation"]
+    assert all(bool(row["air_extrapolation"])==(row["burner_inlet_K"]<300.) for row in rows)
+    assert any("extrapolated inlet air" in w for w in result["warnings"])
+    resumed = calculate("engine",p,Run(tmp_path))
+    assert resumed["resumed"]==4
+    assert resumed["tables"]["engine_map"]==rows
+
+
 def fake_batch(spec, indices, backend=None):
     return [
         {

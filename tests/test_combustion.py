@@ -39,6 +39,22 @@ def inlet():
     )
 
 
+def test_hychem_thermo_fits_distinguish_primary_and_diluted_temperatures(hychem_backend,tmp_path):
+    from aerocalc.config import defaults
+    from aerocalc.core import calculate,Run
+
+    data = calculate("engine",defaults("engine")|{"mechanism":"hychem-a2-nox","study":"finite"},
+                     Run(tmp_path))
+    row = data["tables"]["finite_rate"][0]
+    assert 2500>row["primary_temperature_K"]>2000>row["diluted_temperature_K"]
+    fits = data["tables"]["thermo_limits"]
+    assert {v["species"] for v in fits}=={"C5H5"}
+    assert {v[0] for v in hychem_backend.temperature_extrapolations(2501.)}=={"C5H5","C6H5CO"}
+    assert all(v["chemistry_stage"]=="primary" and v["fit_max_K"]==2000. for v in fits)
+    assert all(v["temperature_K"]==row["primary_temperature_K"] for v in fits)
+    assert any("Primary zone" in w and "主燃区" in w for w in data["warnings"])
+
+
 def test_equilibrium_reaches_target_tit_and_closes_balances(
     hychem_backend: CanteraCombustionBackend,
     inlet,

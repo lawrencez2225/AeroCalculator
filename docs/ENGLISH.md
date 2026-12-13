@@ -32,6 +32,8 @@ In professional mode, the sidebar shows recent runs under the active model. Hove
 - **Extended engine** is a two-spool, separate-exhaust design point. Start with the default n-dodecane fuel and check shaft residuals. Explore finite-rate chemistry or select a BPR–FPR, OPR–TIT or altitude–Mach map. The altitude sweep uses the standard atmosphere. Start at 21 × 21 with one to four processes. Invalid points stay blank. A design-point sweep does not match a fixed engine at off-design conditions.
 - **Verification** compares 75 metrics in three reference cases with independent analytical values at matched constant-property assumptions. The absolute error divided by its tolerance should be at most one. This check does not establish agreement with measured engines.
 
+If diagnostics flag **Extrapolated properties**, inspect the temperature and species limits under **Data**. A converged solution can still depend on thermodynamic fits outside their intended range. The engine map table also lists inlet air extrapolation for each valid point.
+
 ## Import and export
 
 Use **File → Import case**. The application reads the original without moving or modifying it. To preserve current inputs independently, save a copy beforehand.

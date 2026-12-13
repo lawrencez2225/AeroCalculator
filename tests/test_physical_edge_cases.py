@@ -125,6 +125,23 @@ def test_cantera_self_contained_mechanism_in_unicode_path(tmp_path):
         combustion.CanteraCombustionBackend(replace(local,expected_reactions=432))
 
 
+def test_thermo_fit_check_uses_actual_species_and_preserves_state(tmp_path):
+    from aerocalc.config import defaults
+    from aerocalc.core import calculate, Run
+
+    backend = combustion.create_default_combustion_backend("ndodecane-reitz")
+    before = backend._gas.state.copy()
+    assert backend.temperature_extrapolations(300.,"fuel")==[]
+    assert backend.temperature_extrapolations(299.,"fuel")==[("c12h26",300.,5000.)]
+    assert backend.temperature_extrapolations(1700.)==[]
+    assert (backend._gas.state==before).all()
+    data = calculate("engine",defaults("engine")|{"fuel_temperature_k":280.},Run(tmp_path))
+    rows = data["tables"]["thermo_limits"]
+    assert len(rows)==1 and rows[0]["species"]=="c12h26"
+    assert rows[0]["fit_min_K"]==300. and rows[0]["temperature_K"]==280.
+    assert any("extrapolated" in w for w in data["warnings"])
+
+
 def test_invalid_design_point_does_not_erase_other_cycles(tmp_path):
     from aerocalc.config import defaults
     from aerocalc.core import calculate, Run, read, write
