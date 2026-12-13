@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QWidget, QVBoxLayout, QLineEdit, QSizePolicy, QMen
 
 from xfoil_mac.naca import parse_naca
 
-from .widgets import box, button, label, scroll, Choice, divider
+from .widgets import box, button, label, scroll, Choice, divider, FIELD_WIDTH, FIELD_HEIGHT
 from .config import HINTS, schema, visible
 from .core import tr
 from .report import fmt
@@ -128,8 +128,6 @@ class ParameterPane(QWidget):
     edited=Signal()
     # Logical pixels. Both layouts share these columns, including rows
     # with a menu, no units, a warning border or hidden advanced settings.
-    FIELD_WIDTH=180
-    FIELD_HEIGHT=32
     UNIT_WIDTH=60
     GAP=5
     # Room for the wrapped label, the scrollbar and the outer card margins.
@@ -178,7 +176,7 @@ class ParameterPane(QWidget):
                     control.setMaxLength(64 if f.key=="naca" else 32)
                     control.textChanged.connect(lambda text, f=f:self.edit(f,text))
                     control.setProperty("invalid",f.key in drafts)
-                control.setFixedSize(self.FIELD_WIDTH,self.FIELD_HEIGHT)
+                control.setFixedSize(FIELD_WIDTH,FIELD_HEIGHT)
                 layout.addWidget(control)
                 if f.key=="naca":
                     u=button("NACA",role="link",glyph="chevdown",color=theme.accent,
@@ -192,7 +190,7 @@ class ParameterPane(QWidget):
                     u.setMenu(self.naca_menu)
                 else:
                     u=label(f.unit,"caption")
-                u.setFixedSize(self.UNIT_WIDTH,self.FIELD_HEIGHT)
+                u.setFixedSize(self.UNIT_WIDTH,FIELD_HEIGHT)
                 layout.addWidget(u)
                 control.setAccessibleName(name.text())
                 control.setObjectName(f.key)

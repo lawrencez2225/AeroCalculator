@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QTableView, QAbstractItemView, QHeaderView, QSizePolicy,
 )
 
-from .widgets import label, button, box, Choice
+from .widgets import label, button, box, ResultChoice
 from .report import draw, columns, fmt, table_names, TABLES, selected_chart
 from .core import tr
 from .columns import heading,display_value
@@ -30,7 +30,7 @@ class Rows(QAbstractTableModel):
         key=self.keys[index.column()]
         v=self.rows[index.row()].get(key)
         if role==Qt.ItemDataRole.DisplayRole:
-            return fmt(display_value(key,v,self.lang),self.lang,10)
+            return fmt(display_value(key,v,self.lang),self.lang,4 if key=="delta_CD_pct" else 10)
         if role==Qt.ItemDataRole.ToolTipRole:
             return key+"  ·  "+fmt(v,self.lang,16)
         if role==Qt.ItemDataRole.TextAlignmentRole and type(v) in (int,float):
@@ -85,7 +85,7 @@ class Tables(QWidget):
         super().__init__()
         self.result=result
         self.names=table_names(result)
-        self.choice=Choice()
+        self.choice=ResultChoice()
         self.data=Grid(lang)
         self.count=label("","caption")
         self.lang=lang
@@ -118,14 +118,10 @@ class Charts(QWidget):
         from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
         from matplotlib.figure import Figure
         self.charts, self.lang, self.theme=charts,lang,theme
-        self.choice=Choice()
-        self.choice.setSizeAdjustPolicy(Choice.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.choice.setMinimumContentsLength(6)
+        self.choice=ResultChoice()
         for chart in charts:
             self.choice.addItem(tr(chart["name"],lang))
-        self.profile=Choice()
-        self.profile.setSizeAdjustPolicy(Choice.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.profile.setMinimumContentsLength(6)
+        self.profile=ResultChoice()
         self.fig=Figure(figsize=(6.,3.4),dpi=100,layout="constrained")
         self.canvas=FigureCanvasQTAgg(self.fig)
         self.canvas.setMinimumSize(150,100)
@@ -136,8 +132,8 @@ class Charts(QWidget):
         lay.setContentsMargins(0,9,0,0)
         lay.setSpacing(5)
         head,row=box(horizontal=True,gap=3)
-        row.addWidget(self.choice,3)
-        row.addWidget(self.profile,3)
+        row.addWidget(self.choice)
+        row.addWidget(self.profile)
         row.addStretch(1)
         for key,tip,func in [("pan","平移|Pan",self.toolbar.pan),
                              ("zoom","框选放大|Zoom to selection",self.toolbar.zoom),
@@ -205,6 +201,7 @@ class Charts(QWidget):
             else:
                 self.profile.setCurrentIndex(0)
         self.profile.blockSignals(False)
+        self.profile.setToolTip(self.profile.currentText())
         self.refresh()
 
     def refresh(self):

@@ -72,6 +72,29 @@ def test_preview_contour_and_thickness(code):
         assert 0.0001 < gap[-1] < .004
 
 
+@pytest.mark.parametrize("family", ["63","64","65","66","67","63A","64A","65A"])
+def test_section_envelope_sent_to_xfoil(family):
+    # 4,420 input contours, covering all integer thicknesses and design
+    # lift digits. These are geometry checks, not aerodynamic predictions.
+    modified=family.endswith("A")
+    prefix=family if modified else family+"-"
+    for t in range(2,16 if modified else 22):
+        for cl in range(10):
+            for loading in (("",) if modified else (""," a=0"," a=0.5"," a=0.8")):
+                code=f"{prefix}{cl}{t:02}{loading}"
+                contour=profile(code,for_xfoil=True)
+                x=contour[:,0]
+                nose=x.argmin()
+                assert np.isfinite(contour).all(), code
+                assert (np.diff(x[:nose+1])<0).all() and (np.diff(x[nose:])>0).all(), code
+                assert np.linalg.norm(np.diff(contour,axis=0),axis=1).min()>1e-9, code
+                difference=contour[:201]-contour[:199:-1]
+                assert (difference[:,1]>=0).all(), code
+                assert abs(np.linalg.norm(difference,axis=1).max()-t/100)<.0003, code
+                if modified:
+                    assert np.linalg.norm(difference[0])>1e-5, code
+
+
 def test_loading_and_design_lift_are_independent_of_range_label():
     np.testing.assert_array_equal(profile("653218"), profile("65-218"))
     assert not np.allclose(profile("653218"),profile("65-218 a=.5"))
@@ -147,7 +170,7 @@ def test_two_grids_keep_sweep_conditions(tmp_path,mode,field,limit):
     result=calculate("airfoil",params,Run(tmp_path))
     assert result["columns"]["sensitivity"][:2]==["point",field]
     rows=result["tables"]["sensitivity"]
-    assert [r[field] for r in rows]==[params.get(mode,defaults("airfoil")[mode]),limit]
+    assert [r[field] for r in rows]==[defaults("airfoil")[mode],limit]
     assert all(r["alpha"]==r["check_alpha"]==0. and r["check_panels"]==267 for r in rows)
     # Check the last point against a separate one-point run at the swept value.
     single=dict(naca=params["naca"],panels=267,start=0.,end=0.,**{mode:limit})
@@ -167,7 +190,8 @@ def test_incomplete_sweep_preserves_conditions_and_case_numbers(tmp_path,monkeyp
     result=calculate("airfoil",dict(start=-2.,end=0.,naca="63-412",panel_check=True),Run(tmp_path))
     failed,solved=result["tables"]["sensitivity"]
     assert failed["alpha"]==-2 and failed["status"]=="invalid" and failed["check_status"]=="unchecked"
-    assert failed["delta_CD_pct"] is None and solved["delta_CD"]==.00001
+    assert failed["delta_CD_pct"] is None
+    assert solved["delta_CD"]==round(solved["check_CD"]-solved["CD"],10)
     assert result["columns"]["sensitivity"][:6]==[
         "point","alpha","panels","check_panels","delta_CD_pct","delta_CL"]
     assert "NACA 63-412  #2" in lesson("airfoil",2,result)

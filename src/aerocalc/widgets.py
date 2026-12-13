@@ -14,6 +14,11 @@ from .config import MODULES
 from .core import tr
 
 
+# Logical pixels shared by the parameter pane and the result pickers.
+FIELD_WIDTH = 180
+FIELD_HEIGHT = 32
+
+
 @dataclass(frozen=True)
 class Theme:
     bg: str
@@ -206,6 +211,29 @@ class Choice(QComboBox):
         x,y=self.width()-14,self.height()/2
         line(p,(x-4,y-2),(x,y+2),(x+4,y-2))
         p.end()
+
+
+class ResultChoice(Choice):
+    """Use the input size unless two selectors share a narrow plot toolbar."""
+    def __init__(self):
+        super().__init__()
+        self.setFixedHeight(FIELD_HEIGHT)
+        self.setMaximumWidth(FIELD_WIDTH)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred,QSizePolicy.Policy.Fixed)
+        self.currentTextChanged.connect(self.setToolTip)
+
+    def sizeHint(self):
+        return QSize(FIELD_WIDTH,FIELD_HEIGHT)
+
+    def minimumSizeHint(self):
+        return QSize(64,FIELD_HEIGHT)
+
+    def showPopup(self):
+        # Long scientific labels remain available even in a narrow splitter.
+        metrics=self.fontMetrics()
+        needed=max((metrics.horizontalAdvance(self.itemText(i)) for i in range(self.count())),default=0)
+        self.view().setMinimumWidth(max(self.width(),needed+44))
+        super().showPopup()
 
 
 class ModelCard(QPushButton):

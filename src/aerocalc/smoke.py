@@ -91,6 +91,13 @@ def run(out):
             require(not form.scroller.horizontalScrollBar().maximum(),"Hidden form overflow "+w.view)
             record.setdefault("input_sizes",{})[f"{w.view}-{w.lang}-{'pro' if w.pro else 'guided'}"]=[
                 180,32,len(form.controls)]
+        def check_pickers(*controls):
+            for _ in range(3):
+                events()
+            for control in controls:
+                require(control.isVisible() and (control.width(),control.height())==(180,32),
+                        f"Result picker size {control.currentText()} {control.size()}")
+                require(control.toolTip()==control.currentText(),"Missing full selector text")
         def shot(name):
             for _ in range(4):
                 events()
@@ -141,23 +148,25 @@ def run(out):
         require(w.tutorial_step is None and digest(project.values)==untouched,"Tutorial modified inputs")
         w.resize(970,605)
         w.set_mode(True)
-        for module in MODULES:
-            w.navigate(module)
-            form=w.page.form
-            expanded=form.expanded
-            if not expanded:
-                form.toggle()
-            check_inputs()
-            if module=="engine":
-                shot("compact")
-            if not expanded:
-                form.toggle()
+        for language in ("en","zh"):
+            if w.lang!=language:
+                w.switch_language()
+            for module in MODULES:
+                w.navigate(module)
+                form=w.page.form
+                expanded=form.expanded
+                if not expanded:
+                    form.toggle()
+                check_inputs()
+                if module=="engine" and language=="en":
+                    shot("compact")
+                if not expanded:
+                    form.toggle()
         w.resize(1280,812)
         w.set_mode(False)
         require(digest(project.values)==untouched,"Layout check changed inputs")
         mark("Aligned numeric, NACA and choice inputs")
         w.navigate(None)
-        w.switch_language()
         for text in ("喷管","nozzle"):
             guide=Guide(w)
             guide.search.setText(text)
@@ -211,6 +220,8 @@ def run(out):
                 w.switch_language()
                 w.switch_theme()
                 shot("professional")
+                charts=w.page.result_view.charts
+                check_pickers(charts.choice,charts.profile)
                 require(digest(w.page.result_view.result)==initial,"Mode changed output")
                 require(w.page.result_view.measurements[1].text()=="0.2384","Lost selected profile")
                 w.page.form.controls["start"].setText("-1.5")
@@ -293,6 +304,7 @@ def run(out):
         panel.tables.choice.setCurrentIndex(panel.tables.names.index("sensitivity"))
         panel.tabs.setCurrentIndex(1)
         shot("sensitivity")
+        check_pickers(panel.tables.choice)
         w.set_mode(True)
         w.page.form.controls["naca"].setText("23012")
         check_inputs()
