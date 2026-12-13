@@ -9,13 +9,14 @@ from PySide6.QtWidgets import (
 from .widgets import label, button, box, Choice
 from .report import draw, columns, fmt, table_names, TABLES, selected_chart
 from .core import tr
+from .columns import heading,display_value
 
 
 class Rows(QAbstractTableModel):
-    def __init__(self, rows, lang, parent):
+    def __init__(self, rows, lang, parent, order=None):
         super().__init__(parent)
         self.rows, self.lang = rows, lang
-        self.keys = columns(rows)
+        self.keys = order or columns(rows)
 
     def rowCount(self, parent=QModelIndex()):
         return 0 if parent.isValid() else len(self.rows)
@@ -26,16 +27,21 @@ class Rows(QAbstractTableModel):
     def data(self,index,role=Qt.ItemDataRole.DisplayRole):
         if not index.isValid():
             return None
-        v=self.rows[index.row()].get(self.keys[index.column()])
-        if role in (Qt.ItemDataRole.DisplayRole,Qt.ItemDataRole.ToolTipRole):
-            return fmt(v,self.lang, 10 if role==Qt.ItemDataRole.DisplayRole else 16)
+        key=self.keys[index.column()]
+        v=self.rows[index.row()].get(key)
+        if role==Qt.ItemDataRole.DisplayRole:
+            return fmt(display_value(key,v,self.lang),self.lang,10)
+        if role==Qt.ItemDataRole.ToolTipRole:
+            return key+"  ·  "+fmt(v,self.lang,16)
         if role==Qt.ItemDataRole.TextAlignmentRole and type(v) in (int,float):
             return int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight)
         return None
 
     def headerData(self,section,orientation,role):
         if role==Qt.ItemDataRole.DisplayRole:
-            return self.keys[section] if orientation==Qt.Orientation.Horizontal else str(section+1)
+            return heading(self.keys[section],self.lang) if orientation==Qt.Orientation.Horizontal else str(section+1)
+        if role==Qt.ItemDataRole.ToolTipRole and orientation==Qt.Orientation.Horizontal:
+            return self.keys[section]
 
 
 class Grid(QTableView):
@@ -51,9 +57,9 @@ class Grid(QTableView):
         self.setSelectionMode(QAbstractItemView.SelectionMode.ContiguousSelection)
         self.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
 
-    def set_rows(self,rows):
+    def set_rows(self,rows,order=None):
         old=self.model()
-        self.setModel(Rows(rows,self.lang,self))
+        self.setModel(Rows(rows,self.lang,self,order))
         if old:
             old.deleteLater()
         self.resizeColumnsToContents()
@@ -102,7 +108,7 @@ class Tables(QWidget):
 
     def refresh(self):
         rows=self.result["tables"][self.table]
-        self.data.set_rows(rows)
+        self.data.set_rows(rows,self.result.get("columns",{}).get(self.table))
         self.count.setText(f"{len(rows):,} "+tr("行|rows",self.lang))
 
 

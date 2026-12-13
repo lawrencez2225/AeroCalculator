@@ -7,7 +7,7 @@ import sys
 import time
 import traceback
 
-from .core import home, read, write, file_hash, digest, solvers
+from .core import assets, home, read, write, digest, solvers
 
 
 def require(condition,message):
@@ -32,17 +32,22 @@ def run(out):
     try:
         # The smoke command must never edit previously saved projects.
         from .app import MainWindow,application
-        from .workspace import Project,Library
+        from .workspace import Project,Library,import_parameters
         from .dialogs import History,Resources,Guide
         from .results import CompareView
         from .report import export
-        from .config import defaults
+        from .config import defaults,validate
         import platform
         record.update(platform=platform.platform(),machine=platform.machine(),frozen=bool(getattr(sys,"frozen",False)))
         app=application()
         if "--portable" in sys.argv:
             require(home()==Path(sys.executable).resolve().parent/"AeroData","Portable storage is not local")
         mark("Qt ready")
+        for file,key in (("naca2412.dat","airfoil"),("wing.json","wing"),("turbofan.json","engine")):
+            model,params=import_parameters(assets()/"examples"/file)
+            require(model==key,"Unexpected example: "+file)
+            validate(key,defaults(key)|params)
+        mark("Import all bundled examples")
         project=Project.new(Library(),"Aero Study 01",out/"中文 case.aero")
         w=MainWindow(testing=True)
         w.attach(project,None)
@@ -94,6 +99,11 @@ def run(out):
                 shot("guided")
             if key=="wing":
                 shot("wing")
+                drawing=w.page.drawing
+                record["wing_view"]=type(drawing).__name__
+                require(len(drawing.mesh)>0,"Missing 3D wing geometry")
+                if hasattr(drawing,"isValid"):
+                    require(drawing.isValid(),"Invalid wing OpenGL context")
             w.set_step(1)
             w.page.run_button.click()
             finish()
@@ -118,6 +128,16 @@ def run(out):
                 require(w.page.stack.currentWidget()==w.page.intro and not w.page.export_button.isEnabled(),"Stale result visible")
                 w.page.form.controls["start"].setText("-2")
                 require(w.page.stack.currentWidget()==w.page.result_view,"Matching result not restored")
+                w.page.form.controls["end"].setText("-")
+                w.set_mode(False)
+                require(w.page.form and not w.page.run_button.isEnabled(),"Invalid draft hidden by a mode change")
+                fields=w.page.form.controls
+                fields["study"].setCurrentIndex(fields["study"].findData("cl"))
+                require(w.page.run_button.isEnabled(),"Inactive sweep field blocked a CL case")
+                fields["study"].setCurrentIndex(fields["study"].findData("alpha"))
+                require(fields["end"].text()=="-" and not w.page.run_button.isEnabled(),"Lost sweep draft")
+                fields["end"].setText(str(defaults("airfoil")["end"]))
+                w.set_mode(True)
                 w.switch_language()
                 w.switch_theme()
                 w.set_mode(False)
@@ -161,8 +181,11 @@ def run(out):
         w.run_task()
         finish()
         require(project.latest("flow")["id"]!=pair[1]["id"],"No duplicate run")
-        w.restore(pair[1])
+        w.set_mode(True)
+        w.case_buttons[pair[1]["id"]].click()
+        require(w.case_buttons[pair[1]["id"]].isChecked(),"Project tree selection lost")
         w.switch_language()
+        w.set_mode(False)
         w.set_mode(True)
         require(w.page.result_view.task["id"]==pair[1]["id"],"History selection changed")
         original_picker=w.pick_save

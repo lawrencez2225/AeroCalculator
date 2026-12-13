@@ -219,9 +219,13 @@ def engine_scan(p, base, run):
     if grid.issue_counts:
         counts = ", ".join(f"{code} × {n}" for code,n in grid.issue_counts)
         run.warn(f"无效点在热图中留空。{counts}|Invalid points are blank in the map. {counts}")
+    def axis(name):
+        unit = {"altitude_m":"m", "turbine_inlet_temperature_k":"K"}.get(name)
+        return "|".join(f"{text} ({unit})" for text in LABELS[name].split("|")) if unit else LABELS[name]
+
     for title, z, unit in (("净推力分布|Thrust map",grid.net_thrust_kn,"kN"),
                            ("耗油率分布|TSFC map",grid.tsfc_kg_per_kn_h,"kg/(kN·h)")):
-        run.heat(title, LABELS[grid.x_name], LABELS[grid.y_name], grid.x_values, grid.y_values, z, unit)
+        run.heat(title, axis(grid.x_name), axis(grid.y_name), grid.x_values, grid.y_values, z, unit)
 
 
 def extended(p, run):

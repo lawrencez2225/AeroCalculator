@@ -252,6 +252,40 @@ def diagram(p, rect, key, accent, ink, back, data=None):
         else:
             for x,dx in [(7,27),(46,43),(102,69)]:
                 arrow(p,x,41,x+dx,41)
+    elif key=="fan_inlet":
+        # Intake view on the gallery card. The workbench shows a section.
+        p.save()
+        p.translate(82,41)
+        p.setPen(pen(ink,1.55))
+        line(p,(0,-35),(38,-35),(61,-27),(61,27),(38,35),(0,35))
+        line(p,(61,-15),(75,-11),(75,11),(61,15))
+        p.setPen(pen(accent,1.1))
+        for y in (-18,18):
+            arrow(p,38,y,55,y,3)
+        p.setPen(pen(warm,1.1))
+        arrow(p,76,0,94,0)
+        p.scale(.89,1)
+        p.setBrush(QColor(back))
+        p.setPen(pen(ink,1.6))
+        p.drawEllipse(P(0,0),35,35)
+        p.setPen(pen(accent,1))
+        p.drawEllipse(P(0,0),31,31)
+        p.setBrush(tint(accent,100))
+        blade=QPainterPath(P(-1.6,-7))
+        blade.cubicTo(-7,-17,-4,-24,1,-30)
+        blade.lineTo(9,-28)
+        blade.cubicTo(4,-22,0,-16,1.6,-7)
+        blade.closeSubpath()
+        for _ in range(16):
+            p.drawPath(blade)
+            p.rotate(22.5)
+        p.setBrush(QColor(back))
+        p.setPen(pen(ink,1.5))
+        p.drawEllipse(P(0,0),7,7)
+        p.setBrush(QColor(accent))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawEllipse(P(0,0),3,3)
+        p.restore()
     elif key in ("fan","engine","jet"):
         fan=key!="jet"
         outer=32 if fan else 21

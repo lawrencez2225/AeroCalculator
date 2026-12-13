@@ -24,9 +24,19 @@ def check(folder):
                     raise ValueError("Broken portable package")
                 files=set(archive.namelist())
                 for rel in ("portable.flag","AeroCalculator.exe","_internal/solvers/xfoil.exe",
-                            "_internal/solvers/avl.exe","_internal/licenses/LICENSE"):
+                            "_internal/solvers/avl.exe","_internal/cantera/data/nDodecane_Reitz.yaml",
+                            "_internal/examples/naca2412.dat","_internal/examples/wing.json",
+                            "_internal/examples/turbofan.json","_internal/docs/USER_GUIDE.md",
+                            "_internal/docs/ENGLISH.md","_internal/licenses/LICENSE",
+                            "_internal/licenses/LGPL-3.0-only.txt","_internal/licenses/Apache-2.0.txt",
+                            "_internal/licenses/GPL-2.0.txt","_internal/licenses/Library-GPL-2.0.txt",
+                            "_internal/licenses/GCC-exception-3.1.txt","_internal/licenses/CPython.txt",
+                            "_internal/licenses/Third-Party-Notices.txt","_internal/licenses/XFOIL-Designer-NOTICE.txt"):
                     if "AeroCalculator/"+rel not in files:
                         raise ValueError("Portable file missing: "+rel)
+                if archive.read("AeroCalculator/_internal/licenses/Third-Party-Notices.txt").replace(b"\r\n",b"\n") != (
+                    folder/"Third-Party-Notices.txt").read_bytes().replace(b"\r\n",b"\n"):
+                    raise ValueError("Portable notice differs from the release notice")
                 if any("/AeroData/" in name or "coord_seligFmt" in name or "A2NOx_skeletal." in name for name in files):
                     raise ValueError("Unexpected data in portable package")
         if file.name.endswith(".tar.gz"):

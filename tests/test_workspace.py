@@ -92,6 +92,20 @@ def test_guard_manually_modified_parameters_and_paths(project):
         Project.load(project.lib, project.path)
 
 
+@pytest.mark.parametrize("field,value", [
+    ("summary", [["net thrust",42]]),
+    ("created","invalid date"),
+    ("state","complete"),
+])
+def test_invalid_index_metadata_is_detected_before_display(project,field,value):
+    project.enqueue("flow")
+    doc = read(project.path)
+    doc["runs"][0][field]=value
+    write(project.path,doc)
+    with pytest.raises(ValueError):
+        Project.load(project.lib,project.path)
+
+
 def test_native_and_legacy_import(tmp_path):
     key, p = import_parameters(Path("examples/wing.json"))
     assert key == "wing" and p["wing_data"]["cases"]

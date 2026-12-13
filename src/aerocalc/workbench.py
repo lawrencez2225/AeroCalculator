@@ -47,7 +47,7 @@ class Workbench(QWidget):
         self.drawing=None
         self.form=None
         self.task=window.project.active_result(key)
-        if not self.task and self.step==2:
+        if (not self.task and self.step==2) or window.invalid_inputs(key):
             self.step=window.steps[key]=0
         layout=QVBoxLayout(self)
         layout.setContentsMargins(15,12,15,12)
@@ -191,7 +191,7 @@ class Workbench(QWidget):
         self.refresh()
 
     def refresh(self):
-        valid=not self.window.drafts[self.key]
+        valid=not self.window.invalid_inputs(self.key)
         self.run_button.setEnabled(valid)
         if hasattr(self,"next_button"):
             self.next_button.setEnabled(valid)
@@ -200,6 +200,8 @@ class Workbench(QWidget):
             self.result_step.setEnabled(bool(latest))
         self.export_button.setEnabled(bool(latest))
         if self.pro:
+            for ident,button in self.window.case_buttons.items():
+                button.setChecked(latest is not None and ident==latest["id"])
             self.info.setText(self.t(
                 "红框内的输入无效。|Review the highlighted inputs." if not valid else
                 "参数已变化，重新计算后显示结果。|Inputs changed. Run again to update results."

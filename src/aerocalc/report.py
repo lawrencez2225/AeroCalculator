@@ -7,7 +7,7 @@ from html import escape
 from pathlib import Path
 
 from .config import MODULES, schema, visible
-from .core import encode, tr, write
+from .core import digest, encode, tr, write
 
 PALETTE = ("#008982", "#DB7339", "#3B76CB", "#9264B9", "#C44667", "#409752", "#926027")
 NIGHT = ("#54D5C7", "#FFAF72", "#75B5FF", "#CE9BFF", "#FF90A8", "#97DD8B", "#E7C979")
@@ -50,6 +50,27 @@ def input_rows(result, lang, include_hidden=False):
     module, params = result["module"], result["inputs"]
     if "filename" in params:
         yield tr("导入文件|Imported file", lang), params["filename"], ""
+    if "coordinates" in params:
+        yield tr("翼型坐标点|Contour points",lang), str(len(params["coordinates"])), ""
+        yield tr("坐标摘要|Contour fingerprint",lang), digest(params["coordinates"])[:16], "SHA-256"
+    if "wing_data" in params:
+        wing = params["wing_data"]
+        ref = wing["reference"]
+        yield tr("机翼配置|Wing model",lang), wing["name"], ""
+        yield tr("模型摘要|Model fingerprint",lang), digest(wing)[:16], "SHA-256"
+        yield "Mach", fmt(wing["mach"],lang), ""
+        if not params["viscous"]:
+            yield tr("给定型阻|Prescribed profile drag",lang), fmt(wing["profile_drag"],lang), "CD"
+        for field,unit in [("area","m²"),("span","m"),("chord","m")]:
+            yield "Reference · "+field if lang=="en" else {"area":"参考面积","span":"参考翼展",
+                  "chord":"参考弦长"}[field], fmt(ref[field],lang), unit
+        yield tr("力矩参考点|Moment reference",lang), fmt(ref["point"],lang), "m"
+        for i, surface in enumerate(wing["surfaces"],1):
+            yield f"#{i} "+surface["name"], str(len(surface["sections"])), tr("截面|sections",lang)
+            yield f"#{i} "+tr("网格|Panels",lang), f"{surface['chord_panels']} × {surface['span_panels']}", ""
+        for i, case in enumerate(wing["cases"],1):
+            target = f"α {case['alpha']:g}°" if "alpha" in case else f"CL {case['cl']:g}"
+            yield tr("工况|Case",lang)+f" {i}", target+f"   β {case['beta']:g}°", ""
     for f in schema(module):
         if not include_hidden and not visible(module, f.key, params):
             continue
@@ -71,10 +92,18 @@ def compare(results, names, lang):
             row["Δ %"] = None if vs[0] == 0 else 100*(vs[1]-vs[0])/abs(vs[0])
         rows.append(row)
     for f in schema(results[0]["module"]):
-        values = [r["inputs"][f.key] for r in results]
+        values = [r["inputs"][f.key] if visible(r["module"],f.key,r["inputs"]) else None
+                  for r in results]
         if len(set(values)) > 1:
             rows.append({"quantity":tr(f.label,lang), "unit":f.unit, **dict(zip(names, [
-                tr(f.options[v],lang) if f.options else v for v in values]))})
+                tr(f.options[v],lang) if f.options and v is not None else v for v in values]))})
+    for field,label in (("filename","导入文件|Imported file"),("coordinates","翼型坐标|Contour"),
+                        ("wing_data","机翼配置|Wing model")):
+        values = [r["inputs"].get(field) for r in results]
+        if any(v!=values[0] for v in values[1:]):
+            text = [v if field=="filename" or v is None else digest(v)[:16] for v in values]
+            rows.append({"quantity":tr(label,lang),"unit":"" if field=="filename" else "SHA-256",
+                         **dict(zip(names,text))})
     charts = []
     for template in results[0]["charts"]:
         if "series" not in template:
@@ -85,7 +114,7 @@ def compare(results, names, lang):
                           for k in ("name","x","y","bars","profiles"))), None)
             if not chart:
                 break
-            series += [[name+" · "+tr(k,lang), xs,ys] for k,xs,ys in chart["series"]]
+            series += [[name+" · "+tr(k,lang), xs,ys] for k,xs,ys in plotted_series(chart)]
         else:
             combined={**template, "series":series}
             if combined.get("profiles"):
@@ -96,15 +125,28 @@ def compare(results, names, lang):
     return rows, charts
 
 
+def plotted_series(chart):
+    """Break boundary-layer curves at the surface change in all-case plots."""
+    series = chart["series"]
+    if not chart.get("profiles") or chart.get("invert") or not chart.get("splits"):
+        return series
+    lines = []
+    for (name, xs, ys), i in zip(series,chart["splits"],strict=True):
+        if 0 < i < len(xs):
+            xs, ys = xs[:i]+[None]+xs[i:], ys[:i]+[None]+ys[i:]
+        lines.append([name,xs,ys])
+    return lines
+
+
 def selected_chart(chart, profile=-1):
     if profile >= 0 and chart.get("profiles"):
         title, x, y = chart["series"][profile]
         split = chart["splits"][profile] if "splits" in chart else 0
         if not 0 < split < len(x):
-            return {**chart, "series":[[title,x,y]]}
+            return {**chart, "profiles":False, "series":[[title,x,y]]}
         stop=split+int(chart.get("invert",False))
         name="|".join(tr(chart["name"],lang)+" · "+title for lang in ("zh","en"))
-        return {**chart, "name":name, "series":[["上表面|Upper",x[:stop],y[:stop]],
+        return {**chart, "name":name, "profiles":False, "series":[["上表面|Upper",x[:stop],y[:stop]],
                                                     ["下表面|Lower",x[split:],y[split:]]]}
     return chart
 
@@ -147,7 +189,7 @@ def draw(fig, chart, lang="zh", dark=False, title=False):
             fig.colorbar(im, ax=ax, shrink=.9, pad=.03, label=chart["unit"])
             ax.xaxis.set_major_locator(MaxNLocator(nbins=6))
         else:
-            series = chart["series"]
+            series = plotted_series(chart)
             ax.grid(axis="y" if chart.get("bars") else "both", color=grid, lw=.65)
             for i, (name, x, y) in enumerate(series):
                 label = tr(name,lang)
@@ -181,9 +223,9 @@ def csv_value(v):
     return v
 
 
-def to_csv(path, rows):
+def to_csv(path, rows, order=None):
     with Path(path).open("w", encoding="utf-8-sig", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=columns(rows))
+        writer = csv.DictWriter(stream, fieldnames=order or columns(rows))
         writer.writeheader()
         for r in rows:
             writer.writerow({k:csv_value(v) for k,v in r.items()})
@@ -206,7 +248,7 @@ def interactive_spec(chart, lang):
         traces = [dict(name=txt(n),x=[txt(v) if isinstance(v,str) else v for v in x],y=y,
                        type="bar" if chart.get("bars") else "scatter",
                        mode="lines+markers" if len(x)<35 else "lines",connectgaps=False)
-                  for n,x,y in chart["series"]]
+                  for n,x,y in plotted_series(chart)]
     return traces, layout
 
 
@@ -257,7 +299,8 @@ def export(path: Path, result, lang, *, chart=None, table=None):
     if suffix == ".json":
         write(path,result)
     elif suffix == ".csv":
-        to_csv(path,result["tables"][table or table_names(result)[0]])
+        name = table or table_names(result)[0]
+        to_csv(path,result["tables"][name],result.get("columns",{}).get(name))
     elif suffix == ".html":
         path.write_text(report_html(result,lang),encoding="utf-8")
     elif suffix in (".png", ".svg", ".pdf"):

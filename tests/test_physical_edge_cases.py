@@ -10,6 +10,21 @@ from gas_turbine_cycle.turbomachinery import CoolPropAirFlowProperties
 from gas_turbine_cycle import propulsion
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+def test_cambered_contour_orientation_is_independent_of_sampling(reverse):
+    from xfoil_mac.geometry import inspect_points
+
+    # An asymmetric mesh with many lower-surface samples near maximum camber.
+    points = [(1., 0.), (.5, .08), (0., 0.)]
+    points += [(i / 100, .045) for i in range(41, 60)] + [(1., 0.)]
+    report, ordered = inspect_points(points[::-1] if reverse else points)
+    assert report["valid"], report["issues"]
+    assert report["reversed"] is reverse
+    assert ordered == points
+    assert report["thickness_ratio"] == pytest.approx(.035)
+    assert report["max_camber"] == pytest.approx(.0625)
+
+
 def burn(target):
     backend = combustion.create_default_combustion_backend("ndodecane-reitz")
     inlet = CoolPropAirFlowProperties().state_tp(

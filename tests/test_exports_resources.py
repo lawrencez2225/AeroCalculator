@@ -40,6 +40,52 @@ def test_compare_and_machine_csv(tmp_path):
         assert rows == [{"a":"'=1+2","b":"-10","c":""},{"a":"","b":"","c":"abcd"}]
 
 
+def test_surface_breaks_in_combined_charts_reports_and_comparisons():
+    from aerocalc.report import plotted_series,selected_chart
+    chart = dict(profiles=True,name="Shear",x="x/c",y="Cf",splits=[2],
+                 series=[["A",[1.,.02,.03,1.],[.02,.5,.2,.01]]])
+    traces,_ = interactive_spec(chart,"en")
+    assert traces[0]["y"] == [.02,.5,None,.2,.01]
+    separate = plotted_series(selected_chart(chart,0))
+    assert len(separate) == 2 and separate[1][2] == [.2,.01]
+    result = dict(module="airfoil",inputs=defaults("airfoil"),metrics=[],charts=[chart])
+    _,charts = compare([result,result],["a","b"],"zh")
+    assert len(charts[0]["series"]) == 2
+    assert all(y[2] is None for _,x,y in charts[0]["series"])
+    assert chart["series"][0][2] == [.02,.5,.2,.01]
+
+
+def test_embedded_inputs_distinguish_same_filename_and_hide_unused_defaults():
+    from aerocalc.aero import import_wing
+    from aerocalc.report import input_rows
+    from copy import deepcopy
+    data = import_wing(Path("examples/wing.json"))
+    a = dict(module="wing",metrics=[],charts=[],inputs=defaults("wing") | {
+        "filename":"wing.json","wing_data":data})
+    b = deepcopy(a)
+    b["inputs"]["naca"] = "2412"  # unused in embedded configuration
+    b["inputs"]["wing_data"]["mach"] = .4
+    assert ("Reference · area","8","m²") in list(input_rows(b,"en"))
+    assert ("Mach","0.4","") in list(input_rows(b,"zh"))
+    rows,_ = compare([a,b],["A","B"],"en")
+    assert len(rows)==1 and rows[0]["quantity"]=="Wing model" and rows[0]["A"]!=rows[0]["B"]
+
+
+def test_reopened_tables_keep_column_order_and_csv_keys(tmp_path):
+    from aerocalc.columns import display_value,heading
+    r = calculate("flow",defaults("flow"),Run(tmp_path))
+    reopened = read(tmp_path/"result.json")
+    for lang in ("zh","en"):
+        path = tmp_path/f"{lang}.csv"
+        export(path,reopened,lang,table="flow")
+        with path.open(encoding="utf-8-sig") as f:
+            assert next(csv.reader(f)) == list(r["tables"]["flow"][0])
+    assert heading("pressure_kPa","zh")=="压力 / kPa"
+    assert heading("pressure_pa","en")=="Pressure (Pa)"
+    assert display_value("role","total","en")=="Total"
+    assert display_value("kind","total","en")=="Stagnation (total)"
+
+
 def test_optional_resource_ownership(tmp_path,monkeypatch):
     monkeypatch.setenv("AEROCALCULATOR_HOME", str(tmp_path))
     from xfoil_mac import airfoils

@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 from contextlib import closing
 from dataclasses import asdict
+from datetime import datetime
 import multiprocessing as mp
 from pathlib import Path
 import re
@@ -54,6 +55,8 @@ class Library:
         with closing(sqlite3.connect(self.database)) as db, db:
             db.execute("INSERT OR REPLACE INTO projects VALUES(?,?,?,?)",
                        (str(project.path),project.title,now(),len(project.runs)))
+            # Opening an older project backup should also remove newer index entries.
+            db.execute("DELETE FROM history WHERE project=?", (str(project.path),))
             db.executemany("INSERT OR REPLACE INTO history VALUES(?,?,?,?,?,?)", [
                 (str(project.path),j["id"],j["module"],j["state"],j["created"],j["dir"]) for j in project.runs])
 
@@ -115,6 +118,18 @@ class Project:
             seen.add(item["id"])
             if item["module"] not in MODULES:
                 raise ValueError("Unknown model")
+            try:
+                datetime.fromisoformat(item["created"]).astimezone()
+            except (KeyError,ValueError,TypeError,OSError,OverflowError) as exc:
+                raise ValueError("Invalid run timestamp") from exc
+            summary = item.get("summary")
+            if (not isinstance(summary,list) or any(
+                    not isinstance(v,list) or len(v)!=3 or not isinstance(v[0],str) or
+                    not isinstance(v[2],str) or isinstance(v[1],(list,dict)) for v in summary)):
+                raise ValueError("Invalid run summary")
+            if item["state"]=="complete" and (
+                    not summary or not re.fullmatch(r"[0-9a-f]{64}",item.get("hash",""))):
+                raise ValueError("Missing result metadata")
             item["inputs"] = validate(item["module"], item["inputs"])
             obj.folder(item)
             if item["state"] in ("queued","running"):

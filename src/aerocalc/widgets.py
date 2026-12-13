@@ -87,6 +87,11 @@ def app_style(theme, lang):
             padding-left:12px;padding-right:5px; text-align:left; font-size:14px; border-radius:7px;}}
         QPushButton#nav:hover,QPushButton#nav:focus {{background:#1B384D;color:white;}}
         QPushButton#active {{color:#83E9D9;background:#154351;font-weight:600;}}
+        QPushButton#caseRun {{color:#A9C1D0;background:transparent;border:0;
+            margin-left:20px;border-left:1px solid #426273;border-radius:0;min-height:24px;
+            padding:0 0 0 14px;text-align:left;font-size:12px;}}
+        QPushButton#caseRun:hover,QPushButton#caseRun:focus {{background:#1B384D;color:white;}}
+        QPushButton#caseRun:checked {{color:#83E9D9;border-left:2px solid #54CDBE;}}
         QPushButton#quiet,QPushButton#link,QPushButton#tab,QPushButton#chosen {{
             border:0;background:transparent;padding:0 8px; min-height:30px;}}
         QPushButton#quiet:hover,QPushButton#quiet:focus,QPushButton#link:hover,QPushButton#tab:hover
@@ -235,7 +240,8 @@ class ModelCard(QPushButton):
                    nozzle="A  /  V  /  M",jet="Turbojet",fan="Turbofan",engine="Cantera",verify="75 checks")[self.key]
         p.setPen(pen(accent))
         p.drawText(QPointF(margin,28),tag)
-        diagram(p,QRectF(w*.40,5,w*.56,min(h-76,105)),self.key,accent,t.ink,t.paper)
+        art="fan_inlet" if self.key=="fan" else self.key
+        diagram(p,QRectF(w*.40,5,w*.56,min(h-76,105)),art,accent,t.ink,t.paper)
         font.setPixelSize(19 if w>300 else 17)
         p.setFont(font)
         p.setPen(pen(t.ink))

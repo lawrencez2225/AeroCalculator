@@ -8,7 +8,7 @@ from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import QFileDialog,QApplication,QMessageBox,QInputDialog,QMenu
 
 from . import __version__
-from .config import MODULES,defaults,validate
+from .config import MODULES,defaults,validate,visible
 from .core import home,write,read,now
 from .dialogs import Guide,History,Resources,STATES
 from .report import export,table_names
@@ -65,11 +65,14 @@ class Commands:
             return False
         return True
 
+    def invalid_inputs(self,key):
+        return [name for name in self.drafts[key] if visible(key,name,self.project.values[key])]
+
     def check_inputs(self,key=None):
-        invalid=[k for k,v in self.drafts.items() if v and (key is None or key==k)]
+        invalid=[k for k in self.drafts if (key is None or key==k) and self.invalid_inputs(k)]
         if invalid:
             raise ValueError(self.t("请检查标红的输入。|Review invalid inputs.")+" "+
-                ", ".join(self.t(MODULES[k][0])+" / "+", ".join(self.drafts[k]) for k in invalid))
+                ", ".join(self.t(MODULES[k][0])+" / "+", ".join(self.invalid_inputs(k)) for k in invalid))
 
     def save_current(self):
         self.check_inputs()
@@ -252,7 +255,7 @@ class Commands:
         k=completed["module"]
         msg=self.t(MODULES[k][0])+" · "+self.t(STATES[completed["state"]])+" · "+completed["id"][:7]
         if completed["state"]=="complete":
-            if self.project.values[k]==completed["inputs"] and not self.drafts[k]:
+            if self.project.values[k]==completed["inputs"] and not self.invalid_inputs(k):
                 self.steps[k]=2
                 if self.view==k:
                     self.rebuild()

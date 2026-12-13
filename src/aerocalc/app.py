@@ -18,6 +18,8 @@ from .widgets import app_style,DAY,NIGHT,box,label,button,scroll,divider
 from .workspace import Project,Library,TaskQueue
 from .workbench import Workbench,home_page
 from .operations import Commands
+from .report import fmt
+from .results import local_time
 
 
 def application():
@@ -114,7 +116,7 @@ class MainWindow(Commands,QMainWindow):
 
     def set_mode(self,pro):
         self.pro=pro
-        if self.view and not pro and self.project.latest(self.view) and not self.drafts[self.view]:
+        if self.view and not pro and self.project.latest(self.view) and not self.invalid_inputs(self.view):
             self.steps[self.view]=2
         self.prefs()
         self.rebuild()
@@ -122,7 +124,7 @@ class MainWindow(Commands,QMainWindow):
     def set_step(self,step):
         if not self.view:
             return
-        if step!=0 and self.drafts[self.view]:
+        if step!=0 and self.invalid_inputs(self.view):
             self.notify(self.t("请修正标红的参数。|Correct highlighted inputs."),True)
             return
         self.steps[self.view]=step
@@ -186,15 +188,25 @@ class MainWindow(Commands,QMainWindow):
             return b
         col.addWidget(nav(t("工作台|Workspace"),lambda:self.navigate(None),"home",self.view is None))
         modules,items=box(gap=3)
+        self.case_buttons={}
+        focus=None
         for group,keys in GROUPS:
             items.addSpacing(7)
             section=label(t(group),"group")
             section.setContentsMargins(12,2,0,3)
             items.addWidget(section)
             for key in keys:
-                items.addWidget(nav(t(MODULES[key][0]),lambda k=key:self.navigate(k),key,key==self.view))
+                module=nav(t(MODULES[key][0]),lambda k=key:self.navigate(k),key,key==self.view)
+                items.addWidget(module)
+                if key==self.view:
+                    focus=module
+                    if self.pro:
+                        self.case_branches(key,items)
         items.addStretch()
-        col.addWidget(scroll(modules),1)
+        scroller=scroll(modules)
+        col.addWidget(scroller,1)
+        if focus:
+            QTimer.singleShot(0,scroller,lambda:scroller.ensureWidgetVisible(focus,0,75))
         border=divider()
         border.setStyleSheet("background:#274358;")
         col.addWidget(border)
@@ -203,6 +215,32 @@ class MainWindow(Commands,QMainWindow):
         badge=label("   v"+__version__,"group")
         col.addWidget(badge)
         return rail
+
+    def case_branches(self,key,items):
+        completed=[r for r in self.project.runs if r["module"]==key and r["state"]=="complete"]
+        runs=list(enumerate(completed,1))
+        recent=runs[-3:]
+        active=self.project.active_result(key)
+        if active and active not in completed[-3:]:
+            recent[0]=next(item for item in runs if item[1] is active)
+        for index,task in reversed(recent):
+            metrics=task.get("summary",[])
+            title="#"+str(index).zfill(2)
+            tip=self.t("恢复算例|Restore case")+" · "+local_time(task["created"])
+            if metrics:
+                name,value,unit=metrics[0]
+                v=fmt(value,self.lang)
+                if key=="airfoil":
+                    # A different angle can be active in the pressure panel.
+                    title+=f"   {v} "+self.t("收敛|converged")
+                else:
+                    title+="   "+("CL "+v if unit=="CL" else f"{v} {unit}")
+                tip+=f"\n{self.t(name)}   {v} {unit}"
+            b=button(title,lambda r=task:self.attempt(lambda:self.restore(r)),"caseRun",tip=tip)
+            b.setCheckable(True)
+            b.setFixedHeight(26)
+            self.case_buttons[task["id"]]=b
+            items.addWidget(b)
 
     def top(self):
         t=self.t

@@ -194,13 +194,13 @@ def airfoil(p, run):
                 exe, folder, p, a, re_value, mach, target, run))
         except (ValueError, TimeoutError, OSError) as exc:
             run.warn(f"#{i+1}   {exc}")
-            rows.append({"alpha": a if target is None else None, "Re": re_value,
+            rows.append({"point":i+1, "alpha": a if target is None else None, "Re": re_value,
                          "Mach": mach, "status": "invalid", "reason": str(exc)})
             continue
         row = point["row"]
         if row["status"] != "ok":
             run.warn(f"#{i+1}   α={row['alpha']:.3f}°   {row['reason']}")
-        rows.append(row)
+        rows.append({"point":i+1, **row})
         base = {"point": i+1, "alpha": row["alpha"], "Re": re_value, "Mach": mach}
         boundary.extend({**base, **v} for v in point["bl"])
         pressures.extend({**base, "x": x, "y": xy[1], "Cp": cp}
@@ -322,7 +322,9 @@ def wing(p, run):
             cases.append({"point": i+1, "status": "invalid", "reason": str(exc)})
             continue
         row = point["row"]
-        cases.append(dict(row, point=i+1, status="ok"))
+        cases.append({"point":i+1,"status":"ok",
+                      **{key:row[key] for key in ("Alpha","CLtot","CDind","CDvis","CDtot","Cmtot")},
+                      **row})
         derivatives.append(dict(point=i+1, **point["stability"]))
         strips = point["strips"]
         loads.extend({"point": i+1, **s} for s in strips)

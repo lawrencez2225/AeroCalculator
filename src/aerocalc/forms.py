@@ -68,7 +68,7 @@ def field_help(f, lang):
     elif f.key.endswith("efficiency") and "combustion" not in f.key:
         tip="描述实际过程相对于等熵过程的性能。|Performance relative to the isentropic process."
     parts=[tr(f.label,lang)]
-    if f.low is not None:
+    if not f.options and not isinstance(f.default,str):
         parts.append(f"{f.low:g} – {f.high:g} {f.unit}".strip())
     if tip:
         parts.append(tr(tip,lang))
@@ -175,6 +175,9 @@ class ParameterPane(QWidget):
 
     def sync(self):
         has_advanced=False
+        if any(f.advanced and f.key in self.drafts and visible(self.key,f.key,self.params)
+               for f in self.fields):
+            self.expanded=True
         for f in self.fields:
             show=bool(visible(self.key,f.key,self.params))
             if f.advanced and show:

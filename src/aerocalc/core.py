@@ -187,6 +187,11 @@ class Run:
 
     def table(self, name, rows):
         self.result["tables"][name] = rows
+        # Stable JSON hashes sort object keys. Keep the physical column
+        # order separately so reopened tables still start with the case.
+        self.result.setdefault("columns", {})[name] = list(dict.fromkeys(
+            key for row in rows for key in row
+        ))
 
     def warn(self, message):
         if message not in self.result["warnings"]:

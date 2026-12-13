@@ -144,23 +144,22 @@ def inspect_points(points) -> tuple[dict, list]:
     crossings = _intersections(clean)
     if crossings:
         issues.append("Self-intersection or nonadjacent duplicate points")
-    reversed_order = bool(
-        first
-        and second
-        and sum(p[1] for p in first) / len(first)
-        < sum(p[1] for p in second) / len(second)
-    )
-    if reversed_order:
-        clean.reverse()
-        leading = len(clean) - 1 - leading
+    reversed_order = False
     metrics = {}
     if not issues:
-        upper, lower = clean[: leading + 1], clean[leading:]
-        xs = np.linspace(0, min(upper[0][0], lower[-1][0]), 1001)
+        # Unequal point densities on a cambered section can put the mean
+        # ordinate of the lower samples above that of the upper samples.
+        # Compare the two surfaces at the same chord stations instead.
+        xs = np.linspace(0, min(first[0][0], second[-1][0]), 1001)
         yu = np.interp(
-            xs, [p[0] for p in upper[::-1]], [p[1] for p in upper[::-1]]
+            xs, [p[0] for p in first[::-1]], [p[1] for p in first[::-1]]
         )
-        yl = np.interp(xs, [p[0] for p in lower], [p[1] for p in lower])
+        yl = np.interp(xs, [p[0] for p in second], [p[1] for p in second])
+        if float((yu - yl).mean()) < 0:
+            reversed_order = True
+            clean.reverse()
+            leading = len(clean) - 1 - leading
+            yu, yl = yl, yu
         thickness = yu - yl
         if float(thickness.min()) < -1e-6:
             issues.append("Upper and lower surfaces cross")

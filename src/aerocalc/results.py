@@ -138,7 +138,9 @@ class ResultPanel(QWidget):
             self.tabs.currentChanged.connect(self.match_profile)
             self.match_profile()
         if warnings:
-            foot=button(f"{len(warnings)} "+t("条求解警告，查看诊断|solver warnings · See diagnostics"),
+            msg="条求解警告，查看诊断|solver warning · See diagnostics" if len(warnings)==1 else (
+                "条求解警告，查看诊断|solver warnings · See diagnostics")
+            foot=button(f"{len(warnings)} "+t(msg),
                         lambda:self.tabs.setCurrentIndex(3),"link")
             foot.setStyleSheet("color:"+theme.warning)
             col.addWidget(foot)

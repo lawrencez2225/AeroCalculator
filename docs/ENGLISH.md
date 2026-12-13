@@ -20,6 +20,8 @@ The packages include Python, Qt, XFOIL, AVL and the basic fuel mechanism. You ca
 4. Press F6, change Reynolds number, run again and choose **Compare**. To compare other cases, select 2 to 8 completed runs of the same model in **History**.
 5. **File → Save as** creates an independent project copy. The active project saves valid edits automatically. Switch modes or language freely. Modified, active advanced settings are listed even when collapsed.
 
+In professional mode, the sidebar shows recent runs under the active model. Hover over a run for its timestamp and main result. Select it to restore that run's inputs and outputs. This replaces the current inputs, so run the new case or save a copy before restoring an earlier one.
+
 ## Models and limits
 
 - **Airfoil** uses the viscous two-dimensional XFOIL solver with a four-digit NACA code or a coordinate file. Choose angle, Reynolds, Mach or target lift. Re and Mach sweeps hold incidence fixed. The overview chooses the highest lift-to-drag ratio among unflagged points when available. Selecting a particular Cp or boundary-layer profile displays its coefficients. Take care near separation. A converged polar point alone cannot establish stall.

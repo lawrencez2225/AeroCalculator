@@ -126,9 +126,9 @@ def model_field(field, module):
     unit = next((u for suffix, u in (("_k", "K"), ("_pa", "Pa"), ("_kg_s", "kg/s"),
                  ("_m", "m"), ("_kg", "J/kg")) if k.endswith(suffix)), "")
     advanced = (k.endswith(("efficiency", "recovery")) and module != "cycle") or k.startswith("fuel_")
-    bounds = {"altitude_m": (0, 15000), "flight_mach": (0, 5), "bypass_ratio": (0, 100),
-              "pressure_ratio": (1, 100), "fan_pressure_ratio": (1, 10),
-              "core_fan_pressure_ratio": (1, 10), "overall_pressure_ratio": (1, 100)}
+    bounds = {"altitude_m": (0, 15000), "flight_mach": (0, 5), "bypass_ratio": (0, 20),
+              "pressure_ratio": (2, 60), "fan_pressure_ratio": (1, 10),
+              "core_fan_pressure_ratio": (1, 10), "overall_pressure_ratio": (2, 60)}
     if module == "cycle":
         bounds.update(inlet_temperature_k=(250, 330), inlet_pressure_pa=(50000, 150000),
                       pressure_ratio=(2, 60), turbine_inlet_temperature_k=(1000, 1800),
@@ -150,7 +150,7 @@ def schema(module):
                           option("grid", "网格分辨率|Grid", 21, GRID, True)])
         elif module == "fan":
             group += [option("sweep", "涵道比扫描|Bypass sweep", True, ON_OFF),
-                      f("bpr_max", "扫描上限|Maximum BPR", 15.0, "", 0.1, 100, advanced=True)]
+                      f("bpr_max", "扫描上限|Maximum BPR", 15.0, "", 0.1, 20, advanced=True)]
         elif module == "engine":
             group += [option("mechanism", "燃烧机理|Mechanism", "ndodecane-reitz", {
                 "ndodecane-reitz": "正十二烷 · 内置|n-Dodecane · built-in", "hychem-a2-nox": "Jet-A · HyChem"}),
