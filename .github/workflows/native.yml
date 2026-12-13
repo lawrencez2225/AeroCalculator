@@ -1,0 +1,39 @@
+name: Native solvers
+on:
+  workflow_dispatch:
+  push:
+    paths: ['native/**', 'tools/build_native.py', '.github/workflows/native.yml']
+  pull_request:
+    paths: ['native/**', 'tools/build_native.py', '.github/workflows/native.yml']
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: msys2/setup-msys2@v2
+        if: runner.os == 'Windows'
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc-fortran
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:RUNNER_TEMP\msys64\ucrt64\bin;$env:PATH"
+          gfortran --version
+          python tools/build_native.py
+      - if: runner.os == 'macOS'
+        run: FC=gfortran-15 CC=gcc-15 python tools/build_native.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: solvers-${{ runner.os }}
+          path: build/solvers/
+          retention-days: 3

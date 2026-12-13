@@ -1,0 +1,16 @@
+/.local-dev/
+/UserProjects/
+/build/
+/dist/
+/.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.coverage
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+.vscode/
+.idea/
+.env
+*.log
