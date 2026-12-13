@@ -1,0 +1,38 @@
+name: Desktop checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: 1
+      PYTHONPATH: src
+      QT_QPA_PLATFORM: offscreen
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/prepare
+      - run: python -m pytest -q
+      - name: Fetch public numerical baseline
+        if: runner.os == 'macOS'
+        uses: actions/checkout@v4
+        with:
+          repository: lawrencez2225/XFOIL-Designer-Public
+          ref: b287acdbfc686e7665bd1ff92f4bb989942205a9
+          path: build/reference
+          persist-credentials: false
+          lfs: true
+      - if: runner.os == 'macOS'
+        run: python tools/compare_solvers.py build/reference/XFOIL_6.996

@@ -1,0 +1,8 @@
+PySide6-Essentials==6.12.1
+numpy==2.5.1
+matplotlib==3.11.0
+pandas==3.0.3
+plotly==6.9.0
+cantera==3.2.0
+CoolProp==8.0.0
+tqdm>=4.67,<5

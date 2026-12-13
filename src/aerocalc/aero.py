@@ -1,0 +1,319 @@
+"""Batch aerodynamics. Preserve the raw solver files for every point."""
+from __future__ import annotations
+
+import copy
+import math
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import time
+from uuid import uuid4
+
+import numpy as np
+from xfoil_mac import avl, data, geometry
+from xfoil_mac.analysis import trust
+from xfoil_mac.analysis.boundary_layer import read_boundary_layer
+from xfoil_mac.execution import solver_commands
+from xfoil_mac.solver_settings import SolverSettings
+from xfoil_mac.wing_geometry import section_profile
+
+from .core import Cancelled, Run, digest, file_hash, read, solver, write, __version__
+
+
+def import_section(path):
+    if path.stat().st_size > 2_000_000:
+        raise ValueError("DAT file too large")
+    points = geometry.load_coordinates(path)
+    return checked_section(points)
+
+
+def checked_section(points):
+    if len(points) > 2000:
+        raise ValueError("Maximum 2000 airfoil coordinates")
+    report, clean = geometry.inspect_points([tuple(point) for point in points])
+    if not report["valid"]:
+        raise ValueError(str(report["issues"]))
+    return [list(pair) for pair in clean]
+
+
+def section_text(points):
+    return "AeroCalculator\n" + "".join(f"{x:.12g} {y:.12g}\n" for x, y in points)
+
+
+def executable_run(exe, folder, commands, run, timeout=75):
+    script = "\n".join(commands) + "\n"
+    (folder / "commands.txt").write_text(script, encoding="ascii")
+    env = dict(os.environ)
+    env.pop("OSMAP", None)
+    with (folder / "solver.log").open("wb") as log:
+        with subprocess.Popen([str(exe)], cwd=folder, stdin=subprocess.PIPE,
+                              stdout=log, stderr=subprocess.STDOUT, env=env,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as proc:
+            started = time.monotonic()
+            payload = script.encode("ascii")
+            try:
+                while True:
+                    run.check()
+                    try:
+                        proc.communicate(payload, timeout=0.2)
+                        break
+                    except subprocess.TimeoutExpired:
+                        payload = None
+                        if time.monotonic() - started > timeout:
+                            raise TimeoutError("SOLVER_TIMEOUT")
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.communicate()
+    if proc.returncode:
+        raise ValueError(f"{exe.name} exit {proc.returncode}. See solver.log")
+
+
+class Points:
+    """Resume only confirmed results with matching binary, input and file hashes."""
+    def __init__(self, run, name, config):
+        self.run = run
+        self.exe = solver(name)
+        identity = {"solver": name, "sha256": file_hash(self.exe)}
+        run.result.setdefault("solvers", {})[name] = identity["sha256"]
+        self.key = digest([__version__, identity, config])
+        self.reused = 0
+
+    def get(self, index, compute):
+        self.run.check()
+        base = self.run.root / f"point-{index:04d}"
+        marker = base / "complete.json"
+        if marker.is_file():
+            record = read(marker)
+            folder = record.get("folder", "")
+            if (record.get("key") == self.key and re.fullmatch(r"[0-9a-f]{12}", folder)
+                and record.get("hashes") and all(
+                    Path(k).name == k and (base / folder / k).is_file()
+                    and file_hash(base / folder / k) == v for k, v in record["hashes"].items())):
+                self.reused += 1
+                return read(base / folder / "point.json")
+        case = base / uuid4().hex[:12]
+        case.mkdir(parents=True)
+        output = compute(self.exe, case)
+        write(case / "point.json", output)
+        write(marker, {"key": self.key, "folder": case.name,
+                       "hashes": {p.name: file_hash(p) for p in case.iterdir() if p.is_file()}})
+        return output
+
+
+def section_point(exe, folder, params, angle, reynolds, mach, target, run):
+    cfg = {"input": {"kind": "naca", "naca": params["naca"]},
+           "re": reynolds, "mach": mach, "iterations": params["iterations"],
+           "boundary_layer": True, "solver_settings": SolverSettings(**{
+               k: params[k] for k in ("panels", "ncrit", "xtr_top", "xtr_bottom")}).to_dict()}
+    if "coordinates" in params:
+        (folder / "airfoil_input.dat").write_text(section_text(params["coordinates"]), encoding="ascii")
+        cfg["input"] = {"kind": "file"}
+    commands = solver_commands(cfg, [angle])
+    if target is not None:
+        count = max(1, math.ceil(abs(target) / 0.15))
+        commands = commands[:commands.index("PACC")] + ["ALFA 0"]
+        commands += [f"CL {target * i / count:.10g}" for i in range(1, count)]
+        commands += ["PACC", "polar.txt", "", f"CL {target:.10g}", "CPWR cp_sequence_0001.txt",
+                     "DUMP bl_sequence_0001.txt", "PACC", "", "QUIT"]
+    executable_run(exe, folder, commands, run)
+    rows = data.parse_polar_file(folder / "polar.txt")
+    if len(rows) != 1 or (abs(rows[0]["CL"] - target) > 0.00015 if target is not None
+                          else not data.row_for_alpha(rows, angle)):
+        raise ValueError("NO_CONVERGED_POLAR")
+    panels = data.read_pairs(folder / "geometry.dat")
+    cp = data.parse_cp_file(folder / "cp_sequence_0001.txt")
+    if len(cp) != len(panels) or len(cp) < 5 or any(
+        abs(a[0]-b[0]) > 2e-5 for a, b in zip(cp, panels)
+    ):
+        raise ValueError("PRESSURE_PANEL_MISMATCH")
+    bl = read_boundary_layer(folder / "bl_sequence_0001.txt", panels)
+    evidence = [trust.surface_evidence(surface) for surface in trust.split_surfaces(bl)]
+    verdict, reasons = trust.point_verdict(evidence=trust.worst_surface(*evidence))
+    row = rows[0]
+    row.update(Re=reynolds, Mach=mach, **{"L/D": row["CL"]/row["CD"] if row["CD"] > 0 else None},
+               status=verdict, reason=", ".join(reasons),
+               upper_separated=evidence[0]["separated_fraction"],
+               lower_separated=evidence[1]["separated_fraction"])
+    return {"row": row, "cp": cp, "bl": bl, "panels": panels}
+
+
+def airfoil(p, run):
+    p = dict(p)
+    if "coordinates" in p:
+        p["coordinates"] = checked_section(p["coordinates"])
+    kind = p["study"]
+    target = p["cl"] if kind == "cl" else None
+    if kind == "alpha":
+        points = data.validated_alphas(p["start"], p["end"], p["step"])
+    elif kind in ("mach", "re"):
+        points = np.linspace(p[kind], p[kind+"_end"], p["count"]).tolist()
+    else:
+        points = [target]
+    if len(points) > 400:
+        raise ValueError("每次最多 400 点 · Maximum 400 points per study")
+    work = Points(run, "xfoil", p)
+    rows, pressures, boundary = [], [], []
+    run.note("边界层诊断只反映数值可信度，不能据此直接判断真实失速。|Boundary-layer flags indicate numerical uncertainty, not measured stall.")
+    for i, x in enumerate(points):
+        run.progress(i / len(points), f"XFOIL   {i+1} / {len(points)}")
+        a = x if kind == "alpha" else (0 if target is not None else p["start"])
+        re_value = x if kind == "re" else p["re"]
+        mach = x if kind == "mach" else p["mach"]
+        try:
+            point = work.get(i, lambda exe, folder: section_point(
+                exe, folder, p, a, re_value, mach, target, run))
+        except (ValueError, TimeoutError, OSError) as exc:
+            run.warn(f"#{i+1}   {exc}")
+            rows.append({"alpha": a if target is None else None, "Re": re_value,
+                         "Mach": mach, "status": "invalid", "reason": str(exc)})
+            continue
+        row = point["row"]
+        if row["status"] != "ok":
+            run.warn(f"#{i+1}   α={row['alpha']:.3f}°   {row['reason']}")
+        rows.append(row)
+        base = {"point": i+1, "alpha": row["alpha"], "Re": re_value, "Mach": mach}
+        boundary.extend({**base, **v} for v in point["bl"])
+        pressures.extend({**base, "x": x, "y": xy[1], "Cp": cp}
+                         for (x, cp), xy in zip(point["cp"], point["panels"]))
+    valid = [r for r in rows if "CL" in r]
+    if not valid:
+        raise ValueError("XFOIL 无有效结果 · No valid points. " + " / ".join(run.result["warnings"][:2]))
+    run.result["resumed"] = work.reused
+    run.table("polar", rows)
+    run.table("pressure", pressures)
+    run.table("boundary_layer", boundary)
+    selected = valid[0] if len(valid) == 1 else max(valid, key=lambda r: r["L/D"] or -math.inf)
+    run.metric("有效点|Valid points", f"{len(valid)} / {len(rows)}")
+    run.metric("升力系数|Lift coefficient", selected["CL"], "CL")
+    run.metric("阻力系数|Drag coefficient", selected["CD"], "CD")
+    run.metric("升阻比|Lift / drag", selected["L/D"])
+    if len(valid) > 1:
+        run.note(f"摘要取有效点中升阻比最高的一点，α = {selected['alpha']}°。|Summary uses the highest L/D among solved points at α = {selected['alpha']}°.")
+    key = {"mach": "Mach", "re": "Re"}.get(kind, "alpha")
+    xlabel = "α (°)" if key == "alpha" else key
+    for field, title in (("CL", "升力曲线|Lift curve"), ("CD", "阻力曲线|Drag curve"),
+                         ("CM", "俯仰力矩|Pitching moment"), ("L/D", "升阻比|Lift / drag")):
+        run.lines(title, xlabel, field, [field, [r[key] for r in rows], [r.get(field) for r in rows]])
+    run.lines("阻力极曲线|Drag polar", "CD", "CL",
+              ["Polar", [r.get("CD") for r in rows], [r.get("CL") for r in rows]])
+    for table, field, title in ((pressures, "Cp", "压力分布|Pressure distribution"),
+                                (boundary, "Cf", "壁面摩擦|Skin friction"),
+                                (boundary, "H", "形状因子|Shape factor")):
+        series = []
+        groups = {}
+        for row in table:
+            if row.get("surface") != "wake":
+                groups.setdefault(row["point"], []).append(row)
+        for i, entries in groups.items():
+            series.append([f"#{i}  α {entries[0]['alpha']}°",
+                           [v["x"] for v in entries], [v[field] for v in entries]])
+        run.lines(title, "x/c", field, *series, invert=field == "Cp", profiles=True)
+
+
+def wing_config(p):
+    if "wing_data" in p:
+        return copy.deepcopy(p["wing_data"])
+    half = p["span"] / 2
+    chord = (p["root"] + p["tip"]) / 2
+    cases = ([{"cl": p["cl"], "beta": p["beta"]}] if p["study"] == "cl" else
+             [{"alpha": a, "beta": p["beta"]} for a in data.validated_alphas(p["start"], p["end"], p["step"])])
+    return {"name": "AeroCalculator wing", "mach": p["mach"], "profile_drag": p["profile_drag"],
+            "reference": {"area": p["span"]*chord, "chord": chord, "span": p["span"],
+                          "point": [p["root"]*0.25, 0, 0]},
+            "surfaces": [{"name": "Wing", "mirror": True, "chord_panels": p["nx"], "span_panels": p["ny"],
+                          "sections": [
+                              {"x": 0, "y": 0, "z": 0, "chord": p["root"], "twist": 0, "naca": p["naca"]},
+                              {"x": half*math.tan(math.radians(p["sweep"])), "y": half,
+                               "z": half*math.tan(math.radians(p["dihedral"])), "chord": p["tip"],
+                               "twist": p["twist"], "naca": p["naca"]}]}], "cases": cases}
+
+
+def import_wing(path):
+    if path.stat().st_size > 4_000_000:
+        raise ValueError("Wing configuration too large")
+    config = avl.load_wing(path)
+    for surface in config["surfaces"]:
+        for section in surface["sections"]:
+            section.pop("airfoil_sha256", None)
+            section.pop("airfoil", None)
+    return config
+
+
+def validate_wing(config):
+    # A saved project may embed geometry, never paths to files on this machine.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for i, surface in enumerate(config["surfaces"]):
+            for j, section in enumerate(surface["sections"]):
+                if "airfoil" in section:
+                    raise ValueError("Import external sections using Import Wing")
+                if "coordinates" in section:
+                    points = checked_section(section.pop("coordinates"))
+                    name = f"section{i}_{j}.dat"
+                    (root / name).write_text(section_text(points), encoding="ascii")
+                    section["airfoil"] = name
+        write(root / "wing.json", config)
+        return import_wing(root / "wing.json")
+
+
+def wing_point(exe, folder, config, case, run):
+    text = avl.geometry_text(config, folder)
+    (folder / "wing.avl").write_text(text, encoding="utf-8")
+    executable_run(exe, folder, avl.wing_commands(config, case), run)
+    totals = avl.parse_values((folder/"totals.txt").read_text(errors="replace"))
+    stability = avl.parse_values((folder/"stability.txt").read_text(errors="replace"))
+    strips = avl.parse_strips((folder/"strips.txt").read_text(errors="replace"), config)
+    if not {"Alpha","CLtot","CDind","CDtot","CDvis","Cmtot","Mach"} <= totals.keys() or not strips:
+        raise ValueError("AVL_INCOMPLETE_OUTPUT")
+    for key, printed, expected, tol in (("Mach","Mach",config["mach"],.00051),
+                                        ("target","CLtot" if "cl" in case else "Alpha",
+                                         case.get("cl", case.get("alpha")), .00015),
+                                        ("beta","Beta",case["beta"],.00015)):
+        if abs(totals.get(printed, math.inf) - expected) > tol:
+            raise ValueError(f"AVL {key} mismatch")
+    return {"row": totals, "stability": stability, "strips": strips}
+
+
+def wing(p, run):
+    config = validate_wing(wing_config(p))
+    work = Points(run, "avl", config)
+    cases, derivatives, loads = [], [], []
+    series = []
+    for i, case in enumerate(config["cases"]):
+        run.progress(i/len(config["cases"]), f"AVL   {i+1} / {len(config['cases'])}")
+        try:
+            point = work.get(i, lambda exe, folder: wing_point(exe, folder, config, case, run))
+        except (ValueError, OSError, TimeoutError) as exc:
+            run.warn(f"#{i+1}   {exc}")
+            cases.append({"point": i+1, "status": "invalid", "reason": str(exc)})
+            continue
+        row = point["row"]
+        cases.append(dict(row, point=i+1, status="ok"))
+        derivatives.append(dict(point=i+1, **point["stability"]))
+        strips = point["strips"]
+        loads.extend({"point": i+1, **s} for s in strips)
+        for surface in dict.fromkeys(s["surface"] for s in strips):
+            stations = sorted((s for s in strips if s["surface"] == surface), key=lambda s: s["Yle"])
+            series.append([f"#{i+1} {surface}", [s["Yle"] for s in stations],
+                           [s["c_cl"] for s in stations]])
+    valid = [r for r in cases if r["status"] == "ok"]
+    if not valid:
+        raise ValueError("AVL 无有效结果 · No valid points. " + " / ".join(run.result["warnings"][:2]))
+    summary = valid[-1]
+    run.result["resumed"] = work.reused
+    run.metric("升力系数|Lift coefficient", summary["CLtot"], "CL")
+    run.metric("诱导阻力|Induced drag", summary["CDind"], "CDi")
+    run.metric("型阻估算|Profile estimate", summary["CDvis"], "CDv")
+    run.metric("总阻力|Total drag", summary["CDtot"], "CD")
+    run.note(f"摘要为第 {summary['point']} 个工况。型阻为输入的参考面积系数，AVL 薄升力面模型不预测失速。|Case {summary['point']} shown. Profile drag is a prescribed reference-area coefficient. AVL does not predict stall.")
+    run.table("wing", cases)
+    run.table("strips", loads)
+    run.table("derivatives", derivatives)
+    run.lines("展向载荷|Spanwise load", "y (m)", "c · Cl (m)", *series)
+    for label, columns in (("升力系数|Lift coefficient", ["CLtot"]),
+                           ("阻力分解|Drag components", ["CDtot", "CDind", "CDvis"])):
+        run.lines(label, "α (°)", columns[0], *[[c, [r.get("Alpha") for r in cases],
+                  [r.get(c) for r in cases]] for c in columns])
