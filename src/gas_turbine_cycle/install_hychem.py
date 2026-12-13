@@ -36,7 +36,7 @@ def convert_cti(cti_path: Path, yaml_path: Path) -> None:
 
 
 def validate_yaml(yaml_path: Path) -> tuple[int, int]:
-    gas = ct.Solution(str(yaml_path), transport_model=None)
+    gas = ct.Solution(yaml=yaml_path.read_text(encoding="utf-8-sig"), transport_model=None)
     if gas.n_species != 71 or gas.n_reactions != 538:
         raise ValueError(
             f"unexpected mechanism size: {gas.n_species}/{gas.n_reactions}"

@@ -89,7 +89,9 @@ _MECHANISM_METADATA: dict[MechanismChoice, MechanismMetadata] = {
         chemistry_scope="Cantera built-in gas-phase chemistry",
         chemistry_model="nDodecane-Reitz; no NOx chemistry; not Jet-A HyChem",
         species_count=100,
-        cantera_reaction_objects=432,
+        # Count the reaction objects actually loaded by Cantera 3.2 in
+        # nDodecane_IG. The descriptive text in the YAML says 432.
+        cantera_reaction_objects=553,
         supports_nox=False,
         is_jet_a_hychem=False,
         includes_ntc_low_temperature_chemistry=True,

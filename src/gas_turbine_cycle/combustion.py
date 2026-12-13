@@ -96,9 +96,20 @@ def species_reporting(
 
 
 def _new_solution(mechanism: MechanismSpec) -> ct.Solution:
-    if mechanism.phase_name is None:
-        return ct.Solution(mechanism.input_file)
-    return ct.Solution(mechanism.input_file, mechanism.phase_name)
+    # Cantera's native file lookup on Windows cannot reliably open non-ASCII
+    # paths. Both packaged mechanisms are self-contained, so let Python read
+    # the exact file once and construct the same phase directly from YAML.
+    source = Path(mechanism.input_file)
+    options = {"name": mechanism.phase_name} if mechanism.phase_name else {}
+    if source.is_absolute():
+        gas = ct.Solution(yaml=source.read_text(encoding="utf-8-sig"), **options)
+    else:
+        gas = ct.Solution(mechanism.input_file, **options)
+    if (gas.n_species != mechanism.expected_species or
+        mechanism.expected_reactions is not None and gas.n_reactions != mechanism.expected_reactions):
+        raise ValueError(f"Unexpected chemistry for {mechanism.key}: "
+                         f"{gas.n_species} species, {gas.n_reactions} reactions")
+    return gas
 
 
 def _air_mole_fractions(
@@ -364,10 +375,7 @@ class CanteraCombustionBackend:
 
     def __init__(self, mechanism: MechanismSpec) -> None:
         self.mechanism = mechanism
-        if mechanism.phase_name is None:
-            self._gas = ct.Solution(mechanism.input_file)
-        else:
-            self._gas = ct.Solution(mechanism.input_file, mechanism.phase_name)
+        self._gas = _new_solution(mechanism)
 
     @property
     def _air_mole_fractions(self) -> dict[str, float]:

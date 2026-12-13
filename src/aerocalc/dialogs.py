@@ -2,16 +2,73 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QThread, Qt, QTimer
+from PySide6.QtGui import QKeySequence,QShortcut,QTextCursor
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QTableWidget,QAbstractItemView,
-    QTableWidgetItem,QPlainTextEdit,QHeaderView,QMessageBox,QProgressBar)
+    QTableWidgetItem,QPlainTextEdit,QHeaderView,QMessageBox,QProgressBar,QLineEdit,QTextEdit,QMenu)
 from .widgets import box,button,label,scroll
-from .core import tr,encode
+from .core import tr,encode,assets
 from .results import local_time, advice
 from .config import MODULES
 from .report import fmt,input_rows
 
 STATES={"complete":"完成|Complete","failed":"失败|Failed","running":"运行中|Running",
         "queued":"排队中|Queued","interrupted":"已中断|Interrupted","cancelled":"已取消|Cancelled"}
+
+
+class Guide(QDialog):
+    """Read and search the packaged manual without a web view or network."""
+    def __init__(self,window):
+        super().__init__(window)
+        t=window.t
+        self.setWindowTitle(t("离线使用手册|Offline user guide"))
+        self.resize(835,635)
+        layout=QVBoxLayout(self)
+        controls,row=box(horizontal=True)
+        row.addWidget(label(t("使用手册|User guide"),"h2"))
+        self.search=QLineEdit()
+        self.search.setPlaceholderText(t("搜索，例如 喷管|Find, e.g. nozzle"))
+        row.addWidget(self.search,1)
+        find=button(t("查找下一个|Find next"),self.find)
+        row.addWidget(find)
+        layout.addWidget(controls)
+        self.reader=QTextEdit()
+        self.reader.setReadOnly(True)
+        self.reader.document().setDocumentMargin(19)
+        path=assets()/"docs"/t("USER_GUIDE.md|ENGLISH.md")
+        self.reader.setMarkdown(path.read_text(encoding="utf-8"))
+        self.reader.moveCursor(QTextCursor.MoveOperation.Start)
+        layout.addWidget(self.reader,1)
+        footer,row=box(horizontal=True)
+        row.addWidget(button(t("关于|About"),window.about,"quiet"))
+        self.status=label("","muted")
+        row.addWidget(self.status,1)
+        examples=button(t("载入示例文件|Load example file"))
+        menu=QMenu(examples)
+        for filename in ("naca2412.dat","wing.json","turbofan.json"):
+            def load(checked=False,name=filename):
+                self.accept()
+                window.attempt(lambda:window.apply_import(assets()/"examples"/name))
+            menu.addAction(filename,load)
+        examples.setMenu(menu)
+        row.addWidget(examples)
+        row.addWidget(button(t("关闭|Close"),self.accept,"primary"))
+        layout.addWidget(footer)
+        self.search.returnPressed.connect(self.find)
+        self.shortcut=QShortcut(QKeySequence.StandardKey.Find,self)
+        self.shortcut.activated.connect(self.search.setFocus)
+        for b in self.findChildren(type(find)):
+            b.setAutoDefault(False)
+
+    def find(self):
+        text=self.search.text().strip()
+        self.status.clear()
+        if not text:
+            return
+        if not self.reader.find(text):
+            self.reader.moveCursor(QTextCursor.MoveOperation.Start)
+            if not self.reader.find(text):
+                self.status.setText(self.parent().t("未找到|No matches"))
+        self.reader.ensureCursorVisible()
 
 
 class History(QDialog):

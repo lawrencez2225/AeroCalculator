@@ -61,7 +61,7 @@ def app_style(theme, lang):
         QFrame#bottom {{background:{t.paper};border-top:1px solid {t.border};}}
         QFrame#rule {{background:{t.border};border:0;}}
         QFrame#rail {{background:#0F2639;border:0;}}
-        QLabel#wordmark {{color:#F2FAFF;font-size:19px;font-weight:650;}}
+        QLabel#wordmark {{color:#F2FAFF;font-size:18px;font-weight:650;}}
         QLabel#group {{color:#89A4B6;font-size:12px;font-weight:600;}}
         QLabel#muted {{color:{t.muted};font-size:13px;}}
         QLabel#caption {{color:{t.muted};font-size:12px;}}

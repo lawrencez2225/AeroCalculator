@@ -15,6 +15,7 @@ from .turbofan_models import (
 
 _ROOT_ITERATIONS = 128
 _MACH_TOLERANCE = 1.0e-12
+_SONIC_RESIDUAL_LIMIT = 1.0e-7
 _EFFICIENCY_TOLERANCE = 1.0e-12
 
 
@@ -225,6 +226,14 @@ def solve_converging_nozzle(
                 "isentropic exit enthalpy", ideal.enthalpy_j_per_kg
             )
             ideal_drop = inlet.enthalpy_j_per_kg - ideal_enthalpy
+            delta_p = inlet.pressure_pa - pressure_pa
+            if 0 < delta_p <= 1.0e-4 * inlet.pressure_pa:
+                # At constant entropy and composition dh = dp/rho. With a
+                # tiny pressure head, subtracting two independently inverted
+                # enthalpies can lose the entire signal. The trapezoidal
+                # integral has second-order relative error in delta_p/p.
+                rho_out = _positive("isentropic exit density", ideal.density_kg_per_m3)
+                ideal_drop = 0.5 * delta_p * (1 / inlet.density_kg_per_m3 + 1 / rho_out)
             enthalpy_tolerance = 1.0e-12 * max(
                 1.0, abs(inlet.enthalpy_j_per_kg), abs(ideal_enthalpy)
             )
@@ -281,6 +290,8 @@ def solve_converging_nozzle(
             )
         for _ in range(_ROOT_ITERATIONS):
             middle_log = 0.5 * (low_log + high_log)
+            if middle_log == low_log or middle_log == high_log:
+                break
             middle_pressure = exp(middle_log)
             _, _, middle_mach = candidate(middle_pressure)
             if middle_mach >= 1.0:
@@ -289,6 +300,11 @@ def solve_converging_nozzle(
                 high_log = middle_log
         exit_pressure_pa = exp(0.5 * (low_log + high_log))
         exit_state, velocity, mach = candidate(exit_pressure_pa)
+        if abs(mach - 1.0) > _SONIC_RESIDUAL_LIMIT:
+            raise PropulsionError(
+                "NOZZLE_CRITICAL_PRESSURE_NOT_CONVERGED",
+                "critical pressure iteration did not reach a sonic exit",
+            )
         choked = True
         critical_pressure_pa = exit_pressure_pa
 

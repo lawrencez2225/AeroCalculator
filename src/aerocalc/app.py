@@ -83,7 +83,7 @@ class MainWindow(Commands,QMainWindow):
         for seq,fn in (("Ctrl+N",self.do_new),("Ctrl+O",self.do_open),("Ctrl+S",self.save_current),
                        ("Ctrl+Shift+S",self.do_save_as),("Ctrl+Return",self.run_task),
                        ("Ctrl+H",self.history),("Ctrl+I",self.import_case),
-                       ("F6",lambda:self.set_mode(not self.pro)),("F1",self.about)):
+                       ("F6",lambda:self.set_mode(not self.pro)),("F1",self.help_guide)):
             shortcut=QShortcut(QKeySequence(seq),self)
             shortcut.activated.connect(lambda fn=fn:self.attempt(fn))
             self.shortcuts.append(shortcut)
@@ -173,7 +173,7 @@ class MainWindow(Commands,QMainWindow):
     def sidebar(self):
         t=self.t
         rail,col=box("rail",margin=(12,14,12,10),gap=6)
-        rail.setFixedWidth(203 if self.lang=="zh" else 214)
+        rail.setFixedWidth(214)
         brand,row=box(horizontal=True,gap=5,margin=(2,1,0,8))
         mark=label("")
         mark.setPixmap(logo(72,False).scaled(34,34,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
@@ -257,7 +257,8 @@ class MainWindow(Commands,QMainWindow):
         row.addSpacing(4)
         row.addWidget(button(t("EN|中文"),self.switch_language,"quiet",tip=t("English|简体中文")))
         row.addWidget(button("",self.switch_theme,"quiet","sun" if self.theme.dark else "moon",self.theme.muted,t("切换主题|Toggle theme")))
-        row.addWidget(button("",self.about,"quiet","help",self.theme.muted,t("帮助|About")))
+        row.addWidget(button("",lambda:self.attempt(self.help_guide),"quiet","help",self.theme.muted,
+                            t("离线使用手册|Offline user guide")+" · F1"))
         return head
 
     def bottom(self):

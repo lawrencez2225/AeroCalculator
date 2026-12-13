@@ -53,9 +53,15 @@ def setup_environment() -> Path:
     return path
 
 
+def assets() -> Path:
+    if getattr(sys, "frozen", False):
+        return Path(sys._MEIPASS)
+    return Path(__file__).resolve().parents[2]
+
+
 def solvers() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(sys._MEIPASS) / "solvers"
+        return assets() / "solvers"
     if "AEROCALCULATOR_SOLVERS" in os.environ:
         return Path(os.environ["AEROCALCULATOR_SOLVERS"]).resolve()
     if "AERO_DEV" in os.environ:

@@ -92,6 +92,8 @@ def freeze():
           "--paths",ROOT/"src","--specpath",BUILD,"--workpath",BUILD/"freeze",
           "--distpath",DIST,"--add-data",f"{legal}:licenses",
           "--add-data",f"{ROOT/'examples'}:examples",
+          "--add-data",f"{ROOT/'docs/USER_GUIDE.md'}:docs",
+          "--add-data",f"{ROOT/'docs/ENGLISH.md'}:docs",
           "--collect-data","cantera","--collect-data","plotly",
           "--hidden-import","matplotlib.backends.backend_qtagg",
           "--hidden-import","matplotlib.backends.backend_svg","--hidden-import","matplotlib.backends.backend_pdf",

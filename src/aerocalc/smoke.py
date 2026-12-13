@@ -33,7 +33,7 @@ def run(out):
         # The smoke command must never edit previously saved projects.
         from .app import MainWindow,application
         from .workspace import Project,Library
-        from .dialogs import History,Resources
+        from .dialogs import History,Resources,Guide
         from .results import CompareView
         from .report import export
         from .config import defaults
@@ -43,7 +43,7 @@ def run(out):
         if "--portable" in sys.argv:
             require(home()==Path(sys.executable).resolve().parent/"AeroData","Portable storage is not local")
         mark("Qt ready")
-        project=Project.new(Library(),"离线验证 Demo",out/"中文 case.aero")
+        project=Project.new(Library(),"Aero Study 01",out/"中文 case.aero")
         w=MainWindow(testing=True)
         w.attach(project,None)
         w.resize(1280,812)
@@ -69,7 +69,17 @@ def run(out):
                 require(time.monotonic()<end,"Worker did not exit")
                 time.sleep(.025)
             events()
+        w.notify(w.t("准备就绪   ·   本地计算|Ready   ·   Local computation"))
         shot("home")
+        for text in ("喷管","nozzle"):
+            guide=Guide(w)
+            guide.search.setText(text)
+            guide.find()
+            require(guide.reader.textCursor().hasSelection(),"Missing offline help")
+            guide.close()
+            guide.deleteLater()
+            w.switch_language()
+        mark("Bilingual offline help")
         mark("Home")
         results={}
         for key in ("airfoil","wing","cycle","flow","nozzle","jet","fan","engine","verify"):

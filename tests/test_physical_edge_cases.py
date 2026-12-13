@@ -7,6 +7,7 @@ from gas_turbine_cycle.aet import PerfectAir, solve_nozzle
 from gas_turbine_cycle.turbofan import solve_turbofan
 from gas_turbine_cycle.turbofan_models import TurbofanInputs
 from gas_turbine_cycle.turbomachinery import CoolPropAirFlowProperties
+from gas_turbine_cycle import propulsion
 
 
 def burn(target):
@@ -55,12 +56,58 @@ def test_negligible_positive_nozzle_pressure_head():
         solve_nozzle(500., ambient, ambient, 20.)
 
 
+@pytest.mark.parametrize("model", ["coolprop","cantera"])
+@pytest.mark.parametrize("temperature", [300.,1200.])
+def test_frozen_nozzle_tiny_head_matches_isentropic_differential(model, temperature):
+    backend = (CoolPropAirFlowProperties() if model=="coolprop" else
+               combustion.create_default_combustion_backend("ndodecane-reitz"))
+    inlet = backend.state_tp("07",temperature_k=temperature,pressure_pa=150000.,kind="total")
+    for dp in [1e-3,1e-6,1e-8,math.ulp(inlet.pressure_pa)]:
+        ambient = inlet.pressure_pa - dp
+        result = propulsion.solve_converging_nozzle(
+            inlet,ambient_pressure_pa=ambient,mass_flow_kg_s=1.,isentropic_efficiency=.98,
+            properties=backend,nozzle_name="core",outlet_label="7")
+        expected = math.sqrt(2*.98*(inlet.pressure_pa-ambient)/inlet.density_kg_per_m3)
+        assert result.exit_velocity_m_s == pytest.approx(expected,rel=1e-8,abs=1e-15)
+        assert not result.choked and result.pressure_thrust_n==0
+        assert result.exit_velocity_m_s*result.exit.density_kg_per_m3*result.exit_area_m2==pytest.approx(1.)
+
+
+def test_failed_sonic_search_is_not_returned_as_a_choked_solution(monkeypatch):
+    backend = CoolPropAirFlowProperties()
+    inlet = backend.state_tp("07",temperature_k=490.,pressure_pa=300000.,kind="total")
+    monkeypatch.setattr(propulsion, "_ROOT_ITERATIONS", 1)
+    with pytest.raises(propulsion.PropulsionError) as caught:
+        propulsion.solve_converging_nozzle(
+            inlet,ambient_pressure_pa=100000.,mass_flow_kg_s=20.,isentropic_efficiency=.98,
+            properties=backend,nozzle_name="core",outlet_label="7")
+    assert caught.value.code=="NOZZLE_CRITICAL_PRESSURE_NOT_CONVERGED"
+
+
 def test_reference_mechanism_cannot_be_replaced_by_launch_directory(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "nDodecane_Reitz.yaml").write_text("incorrect fuel")
     result=burn(1800.)
     assert result.valid
     assert result.fuel_air_ratio == pytest.approx(.04371, abs=1.e-5)
+
+
+def test_cantera_self_contained_mechanism_in_unicode_path(tmp_path):
+    from dataclasses import replace
+    from pathlib import Path
+    from gas_turbine_cycle.mechanisms import resolve_mechanism
+    spec = resolve_mechanism("ndodecane-reitz")
+    path = tmp_path/"中文 示例"/"正十二烷.yaml"
+    path.parent.mkdir()
+    path.write_bytes(Path(spec.input_file).read_bytes())
+    local = replace(spec, input_file=str(path))
+    gas = combustion._new_solution(local)
+    assert (gas.name, gas.n_species, gas.n_reactions) == ("nDodecane_IG",100,553)
+    assert (gas.n_species, gas.n_reactions) == (local.expected_species,local.expected_reactions)
+    assert combustion.CanteraCombustionBackend(local).state_tp(
+        "3",temperature_k=600.,pressure_pa=2e6).temperature_k == pytest.approx(600.)
+    with pytest.raises(ValueError,match="Unexpected chemistry"):
+        combustion.CanteraCombustionBackend(replace(local,expected_reactions=432))
 
 
 def test_invalid_design_point_does_not_erase_other_cycles(tmp_path):

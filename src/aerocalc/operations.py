@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QFileDialog,QApplication,QMessageBox,QInputDialog,
 from . import __version__
 from .config import MODULES,defaults,validate
 from .core import home,write,read,now
-from .dialogs import History,Resources,STATES
+from .dialogs import Guide,History,Resources,STATES
 from .report import export,table_names
 from .results import CompareView,advice
 from .workspace import Project,TaskQueue,import_parameters
@@ -266,6 +266,11 @@ class Commands:
             self.notify(msg+" · "+self.t("可从历史中续算。|Resume from History."))
         if self.closing and not self.queue.busy:
             QTimer.singleShot(0,self.close)
+
+    def help_guide(self):
+        guide=Guide(self)
+        guide.exec()
+        guide.deleteLater()
 
     def about(self):
         m=QMessageBox(self)
