@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QEvent, Signal
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QLineEdit, QSizePolicy, QComboBox
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QLineEdit, QSizePolicy, QComboBox, QMenu
+
+from xfoil_mac.naca import parse_naca
 
 from .widgets import box, button, label, scroll, Choice, divider
 from .config import HINTS, schema, visible
@@ -30,7 +32,10 @@ EXPLAIN = {
               "Three built-in cases compare numerical and constant-property analytical results. An error-to-tolerance ratio above one fails.",
 }
 MEANING = {
-    "naca":"四位数依次表示最大弯度、弯度位置和相对厚度。|Four digits encode camber, its location and thickness.",
+    "naca":"输入 2412、23012、23112、63-412、653218 或 64A410。点 NACA 选择示例。|"
+           "Type 2412, 23012, 23112, 63-412, 653218 or 64A410. Click NACA for examples.",
+    "panel_check":"每个收敛点用另一组面板数再算一次。在数据表中查看差值。|"
+                  "Repeat each converged point with another panel count. See the differences in Data.",
     "mach":"来流速度与当地声速之比。|Ratio of flow velocity to the local speed of sound.",
     "flight_mach":"飞行速度与环境声速之比。|Flight speed divided by ambient sound speed.",
     "re_ref":"按参考弦长定义，截面 Re 按当地弦长成比例换算。|Based on reference chord. Each strip scales with its chord.",
@@ -55,6 +60,37 @@ MEANING = {
     "xtr_top":"上表面的最迟转捩位置，用弦长归一化。|Latest allowed upper-surface transition in chord fractions.",
     "xtr_bottom":"下表面的最迟转捩位置，用弦长归一化。|Latest allowed lower-surface transition in chord fractions.",
 }
+
+
+NACA_EXAMPLES = (
+    ("0012", "四位对称|Four-digit symmetric"),
+    ("2412", "四位有弯度|Four-digit cambered"),
+    ("23012", "五位普通|Five-digit normal"),
+    ("23112", "五位反弯|Five-digit reflex"),
+    ("63-412", "6 系列|6-series"),
+    ("65(3)-218", "6 系列，等同 653218|6-series, also 653218"),
+    ("65(3)-218 a=0.5", "6 系列，指定载荷|6-series, specified loading"),
+    ("64A410", "6A 系列|6A-series"),
+)
+
+
+def naca_help(value, lang, thin):
+    try:
+        section=parse_naca(value,thin=thin)
+    except ValueError as exc:
+        return tr(str(exc),lang)
+    if section.family=="4":
+        kind=tr("四位数|Four-digit",lang)
+    elif section.family=="5":
+        kind=tr("五位反弯|Five-digit reflex" if section.code[2]=="1" else "五位普通|Five-digit normal",lang)
+    else:
+        kind=tr("6A 系列|6A-series" if section.family.endswith("A") else "6 系列|6-series",lang)
+    parts=[kind, "NACA "+section.code, f"t/c = {section.thickness:.0%}"]
+    if section.family!="4":
+        parts.append(tr("设计 CL|Design CL",lang)+f" = {section.design_cl:g}")
+    if section.family.startswith("6") and " a=" not in section.code:
+        parts.append(f"a = {section.loading:g}")
+    return "  ·  ".join(parts)
 
 
 def field_help(f, lang):
@@ -136,14 +172,22 @@ class ParameterPane(QWidget):
                     raw=str(v) if not isinstance(v,float) or not v.is_integer() else str(int(v))
                     control=QLineEdit(drafts.get(f.key,raw))
                     control.setMinimumWidth(82)
-                    control.setMaximumWidth(106 if pro else 138)
+                    control.setMaximumWidth((145 if pro else 192) if f.key=="naca" else (106 if pro else 138))
                     control.setAlignment(Qt.AlignmentFlag.AlignRight)
-                    control.setMaxLength(32)
+                    control.setMaxLength(64 if f.key=="naca" else 32)
                     control.textChanged.connect(lambda text, f=f:self.edit(f,text))
                     control.setProperty("invalid",f.key in drafts)
                     layout.addWidget(control)
-                    u=label(f.unit,"caption")
-                    u.setFixedWidth(44)
+                    if f.key=="naca":
+                        u=button("NACA ▾",role="link",tip=self.t("选择翼型编号示例|Choose a NACA example"))
+                        self.naca_menu=QMenu(u)
+                        for code,kind in NACA_EXAMPLES:
+                            self.naca_menu.addAction(code+"    "+self.t(kind),
+                                lambda checked=False,c=code:self.controls["naca"].setText(c))
+                        u.setMenu(self.naca_menu)
+                    else:
+                        u=label(f.unit,"caption")
+                        u.setFixedWidth(44)
                     layout.addWidget(u)
                 control.setAccessibleName(name.text())
                 control.setObjectName(f.key)
@@ -166,7 +210,8 @@ class ParameterPane(QWidget):
 
     def eventFilter(self,obj,event):
         if event.type()==QEvent.Type.FocusIn and obj in self.hints and hasattr(self,"hint"):
-            self.hint.setText(self.hints[obj])
+            self.hint.setText(naca_help(obj.text(),self.lang,self.key=="wing")
+                              if obj is self.controls.get("naca") else self.hints[obj])
         return super().eventFilter(obj,event)
 
     def toggle(self):
@@ -203,6 +248,8 @@ class ParameterPane(QWidget):
 
     def edit(self,f,text):
         control=self.controls[f.key]
+        if f.key=="naca":
+            self.hint.setText(naca_help(text,self.lang,self.key=="wing"))
         try:
             value=text.strip() if isinstance(f.default,str) else float(text.strip())
             value=f.validate(value)

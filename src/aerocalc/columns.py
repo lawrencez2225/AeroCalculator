@@ -18,6 +18,11 @@ HEADERS.update({
     "Beta":"侧滑角 β (°)|Sideslip β (°)", "surface":"表面|Surface",
     "Top_Xtr":"上表面转捩 x/c|Upper transition x/c",
     "Bot_Xtr":"下表面转捩 x/c|Lower transition x/c",
+    "panels":"原面板数|Base panels", "check_panels":"复算面板数|Check panels",
+    "check_CL":"复算 CL|Check CL", "check_CD":"复算 CD|Check CD", "check_CM":"复算 CM|Check CM",
+    "check_alpha":"复算 α (°)|Check α (°)", "delta_alpha":"Δα (°)",
+    "delta_CL":"ΔCL", "delta_CD":"ΔCD", "delta_CM":"ΔCM",
+    "delta_CD_pct":"ΔCD (%)", "check_status":"复算诊断|Check status",
     "upper_separated":"上表面分离占比|Upper separated fraction",
     "lower_separated":"下表面分离占比|Lower separated fraction",
     "Dstar":"位移厚度 δ*/c|Displacement δ*/c", "Theta":"动量厚度 θ/c|Momentum θ/c",
@@ -91,7 +96,7 @@ def display_value(key, value, lang):
         return tr("合计|Total",lang)
     if key in ("x_name","y_name"):
         return tr(LABELS.get(value,value),lang)
-    if key in ("surface","status","section_method","section_status","kind","mode","stream","chemistry_stage",
+    if key in ("surface","status","check_status","section_method","section_status","kind","mode","stream","chemistry_stage",
                "cycle","role","component","spool","nozzle","metric","map_kind"):
         return tr(VALUES.get(value,value),lang)
     return value

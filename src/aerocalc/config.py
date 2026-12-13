@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, fields
 from functools import lru_cache
 from math import isfinite
-from xfoil_mac.geometry import valid_naca4
+from xfoil_mac.naca import parse_naca
 
 from gas_turbine_cycle.aet import TurbojetInputs
 from gas_turbine_cycle.aet_turbofan import TurbofanInputs as FanInputs
@@ -102,7 +102,7 @@ class Field:
         if self.options is not None:
             ok = type(value) is type(self.default) and value in self.options
         elif isinstance(self.default, str):
-            ok = valid_naca4(value, thin=self.allow_thin_plate)
+            return parse_naca(value, thin=self.allow_thin_plate).code
         else:
             ok = (type(value) in (float, int) and self.low <= value <= self.high and isfinite(value)
                   and (not isinstance(self.default, int) or int(value) == value))
@@ -180,6 +180,7 @@ def schema(module):
             f("mach_end", "终止马赫数|Final Mach", 0.3, "", 0, 0.9999),
             f("count", "采样点数|Samples", 5, "", 2, 200),
             f("panels", "面板数|Panels", 240, "", 40, 500, advanced=True),
+            option("panel_check", "面板敏感性检查|Panel sensitivity", False, ON_OFF, advanced=True),
             f("ncrit", "转捩阈值|Transition Ncrit", 9., "", 0.01, 20, advanced=True),
             f("xtr_top", "上表面强制转捩|Upper trip", 1., "x/c", 0, 1, advanced=True),
             f("xtr_bottom", "下表面强制转捩|Lower trip", 1., "x/c", 0, 1, advanced=True),
@@ -269,6 +270,6 @@ def validate(module, raw):
     if module == "wing" and out["viscous"]:
         sections = (s for wing in out.get("wing_data", {}).get("surfaces", [])
                     for s in wing["sections"]) if "wing_data" in out else [{"naca":out["naca"]}]
-        if any("naca" in s and not valid_naca4(str(s["naca"])) for s in sections):
+        if any("naca" in s and parse_naca(str(s["naca"]), thin=True).thickness==0 for s in sections):
             raise ValueError("XFOIL 型阻估算需要非零厚度。|XFOIL strip drag requires finite thickness.")
     return out

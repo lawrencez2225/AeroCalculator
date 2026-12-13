@@ -19,6 +19,7 @@ from xfoil_mac.analysis.boundary_layer import read_boundary_layer
 from xfoil_mac.execution import solver_commands
 from xfoil_mac.solver_settings import SolverSettings
 from xfoil_mac.wing_geometry import section_profile
+from xfoil_mac.naca import parse_naca, profile
 
 from .core import Cancelled, Run, digest, file_hash, read, solver, write, __version__
 
@@ -133,8 +134,12 @@ def section_point(exe, folder, params, angle, reynolds, mach, target, run):
            "re": reynolds, "mach": mach, "iterations": params["iterations"],
            "boundary_layer": True, "solver_settings": SolverSettings(**{
                k: params[k] for k in ("panels", "ncrit", "xtr_top", "xtr_bottom")}).to_dict()}
-    if "coordinates" in params:
-        (folder / "airfoil_input.dat").write_text(section_text(params["coordinates"]), encoding="ascii")
+    coords = params.get("coordinates")
+    if coords is None and not geometry.valid_naca4(params["naca"]):
+        # Includes viscous AVL strips. Never feed an extended code to NACA4.
+        coords = profile(params["naca"], for_xfoil=True)
+    if coords is not None:
+        (folder / "airfoil_input.dat").write_text(section_text(coords), encoding="ascii")
         cfg["input"] = {"kind": "file"}
     commands = solver_commands(cfg, [angle])
     if target is not None:
@@ -170,10 +175,80 @@ def section_point(exe, folder, params, angle, reynolds, mach, target, run):
     return {"row": row, "cp": cp, "bl": bl, "panels": panels}
 
 
+def section_notes(run, codes, *, viscous=True):
+    sections = [parse_naca(code, thin=True) for code in sorted(set(codes))]
+    if viscous and any(s.family.startswith("6") for s in sections):
+        run.note("NACA 6 系列的低阻区对转捩敏感。核对 Re、表面状态与 Ncrit，并加密面板复算。|"
+                 "NACA 6-series drag depends on transition. Check Re, surface condition and Ncrit, then refine the panels.")
+    if viscous and any(s.singular_tail for s in sections):
+        run.note("a=1 中弧线在尖后缘的斜率发散。XFOIL 输入在 98% 弦长后只取后缘端点，沿样条重新分布面板。|"
+                 "For a=1 the mean-line slope is singular at the sharp edge. XFOIL fits a spline from the 98% station "
+                 "to the trailing edge and repanels the entire profile.")
+    if any(s.bucket for s in sections):
+        run.note("括号内为名义低阻范围标记，不额外改变厚度分布。|"
+                 "The parenthesized low-drag range is a designation. It does not rescale the thickness distribution.")
+    if any(s.family.endswith("A") for s in sections):
+        run.note("6A 采用修正 a=0.8 中弧线，厚度在 95% 弦长后沿切线延伸。|"
+                 "6A uses the modified a=0.8 mean line and tangent continuation of thickness past 95% chord.")
+
+
+def panel_sensitivity(p, rows, points, target, run):
+    """Keep the main polar unchanged, even if a repeat fails or is suspect."""
+    panels = p["panels"]
+    other = round(panels*1.5) if panels <= 333 else round(panels/1.5)
+    config = dict(p, panels=other)
+    work = Points(run, "xfoil", config, prefix="mesh")
+    report = []
+    passed = []
+    for i, row in enumerate(rows):
+        run.check()
+        run.progress(.5+.5*i/len(rows), f"XFOIL  {other}   {i+1} / {len(rows)}")
+        record = dict(point=i+1, panels=panels, check_panels=other, status=row["status"],
+                      Re=row["Re"], Mach=row["Mach"], reason=row["reason"])
+        report.append(record)
+        if "CL" not in row:
+            record["check_status"] = "unchecked"
+            continue
+        for key in ("alpha","CL","CD","CM"):
+            record[key] = row[key]
+        # Reynolds/Mach sweeps and angular sweeps hold incidence fixed.
+        # Pass the requested angle rather than the rounded polar output.
+        angle = points[i] if p["study"]=="alpha" else p["start"]
+        try:
+            repeat = work.get(i,lambda exe,folder: section_point(
+                exe,folder,config,angle if target is None else 0.,row["Re"],row["Mach"],target,run))["row"]
+        except (ValueError, TimeoutError, OSError) as exc:
+            record.update(check_status="invalid", reason=" / ".join(filter(None,(record["reason"],str(exc)))))
+            continue
+        record["check_status"] = repeat["status"]
+        record["reason"] = " / ".join(filter(None,(record["reason"],repeat["reason"])))
+        for key in ("alpha","CL","CD","CM"):
+            record["check_"+key] = repeat[key]
+            record["delta_"+key] = repeat[key]-row[key]
+        record["delta_CD_pct"] = 100*record["delta_CD"]/row["CD"]
+        if repeat["status"]==row["status"]=="ok":
+            passed.append(abs(record["delta_CD_pct"]))
+    run.table("sensitivity",report)
+    run.note(f"面板敏感性检查 {panels} → {other}。差值为复算减原值，指定 CL 时比较攻角。"
+             "两套面板只检验数值敏感性。|"
+             f"Panels {panels} → {other}. Differences are check minus original. Compare angles at fixed CL. "
+             "Two grids only measure numerical sensitivity.")
+    if passed:
+        run.note(f"两次均通过诊断的工况中，CD 最大相对变化为 {max(passed):.3g}%。|"
+                 f"Maximum absolute CD change among pairs passing diagnostics is {max(passed):.3g}%.")
+    if len(passed)<len(rows):
+        run.warn(f"仅 {len(passed)}/{len(rows)} 个工况在两套面板下均通过诊断，请查看面板敏感性表。|"
+                 f"Only {len(passed)}/{len(rows)} pairs passed both diagnostics. See Panel sensitivity.")
+    return work.reused
+
+
 def airfoil(p, run):
     p = dict(p)
     if "coordinates" in p:
         p["coordinates"] = checked_section(p["coordinates"])
+    elif not geometry.valid_naca4(p["naca"]):
+        section_notes(run, [p["naca"]])
+        p["coordinates"] = profile(p["naca"], for_xfoil=True).tolist()
     kind = p["study"]
     target = p["cl"] if kind == "cl" else None
     if kind == "alpha":
@@ -188,7 +263,7 @@ def airfoil(p, run):
     rows, pressures, boundary = [], [], []
     run.note("边界层诊断只反映数值可信度，不能据此直接判断真实失速。|Boundary-layer flags indicate numerical uncertainty, not measured stall.")
     for i, x in enumerate(points):
-        run.progress(i / len(points), f"XFOIL   {i+1} / {len(points)}")
+        run.progress(i / len(points) * (.5 if p["panel_check"] else 1.), f"XFOIL   {i+1} / {len(points)}")
         a = x if kind == "alpha" else (0 if target is not None else p["start"])
         re_value = x if kind == "re" else p["re"]
         mach = x if kind == "mach" else p["mach"]
@@ -215,6 +290,10 @@ def airfoil(p, run):
     run.table("polar", rows)
     run.table("pressure", pressures)
     run.table("boundary_layer", boundary)
+    if "coordinates" in p:
+        run.table("contour", [{"x": x, "y": y} for x,y in p["coordinates"]])
+    if p["panel_check"]:
+        run.result["resumed"] += panel_sensitivity(p, rows, points, target, run)
     reliable = [r for r in valid if r["status"] == "ok"]
     selected = max(reliable, key=lambda r: r["L/D"]) if reliable else valid[0]
     run.result["summary_point"] = rows.index(selected) + 1
@@ -330,6 +409,8 @@ def span_series(stations):
 
 def wing(p, run):
     config = validate_wing(wing_config(p))
+    section_notes(run, [s["naca"] for surf in config["surfaces"] for s in surf["sections"] if "naca" in s],
+                  viscous=p["viscous"])
     if p["viscous"]:
         config["profile_drag"] = 0.0
     work = Points(run, "avl", config)

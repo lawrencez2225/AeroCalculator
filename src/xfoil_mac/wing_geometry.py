@@ -4,46 +4,26 @@ model.
 
 import math
 import numpy as np
+from .naca import parse_naca, stations, surfaces
 
 
-def section_profile(section: dict, samples: int = 81) -> np.ndarray:
+def section_profile(section: dict, samples: int = 81, *, singular_tail=False) -> np.ndarray:
     """Common upper-TE / LE / lower-TE grid, retaining finite TE thickness.
 
-    NACA thickness and vertical camber addition follow the formulas in the
-    bundled XFOIL source/Xfoil/src/naca.f (NACA4, standard finite trailing
-    edge).
+    Analytic sections share mean-line stations, including normal offsets for
+    five-digit and 6/6A-series sections.
     File sections use their validated, normalized coordinates, not a NACA
     proxy.
     """
-    x = (1 - np.cos(np.linspace(0, math.pi, samples))) / 2
+    x = stations(samples, singular_tail)
     if "naca" in section:
-        code = str(section["naca"])
-        m, p, t = int(code[0]) / 100, int(code[1]) / 10, int(code[2:]) / 100
-        thickness = (
-            5
-            * t
-            * (
-                0.2969 * np.sqrt(x)
-                - 0.126 * x
-                - 0.3516 * x**2
-                + 0.2843 * x**3
-                - 0.1015 * x**4
-            )
-        )
-        camber = m / (1 - p) ** 2 * ((1 - 2 * p) + 2 * p * x - x * x)
-        if p:
-            forward = x < p
-            camber[forward] = m / p**2 * (2 * p * x[forward] - x[forward] ** 2)
-        upper, lower = camber + thickness, camber - thickness
-    else:
-        points = np.asarray(section["coordinates"], dtype=float)
-        leading = int(np.argmin(points[:, 0]))
-        upper_points, lower_points = (
-            points[: leading + 1][::-1],
-            points[leading:],
-        )
-        upper = np.interp(x, upper_points[:, 0], upper_points[:, 1])
-        lower = np.interp(x, lower_points[:, 0], lower_points[:, 1])
+        upper,lower = surfaces(parse_naca(str(section["naca"]), thin=True),x)
+        return np.vstack((upper[::-1],lower[1:]))
+    points = np.asarray(section["coordinates"], dtype=float)
+    leading = int(np.argmin(points[:, 0]))
+    upper_points, lower_points = points[:leading+1][::-1], points[leading:]
+    upper = np.interp(x, upper_points[:, 0], upper_points[:, 1])
+    lower = np.interp(x, lower_points[:, 0], lower_points[:, 1])
     return np.column_stack(
         (np.r_[x[::-1], x[1:]], np.r_[upper[::-1], lower[1:]])
     )

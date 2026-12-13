@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from xfoil_mac.naca import parse_naca
 from .aero import Points, section_point, section_profile
 from .config import defaults
 from .core import digest
@@ -28,7 +29,13 @@ def strip_section(surface, reflected, strip):
     _, a, b, t = nearest
     if "naca" in a and a["naca"] == b.get("naca"):
         return {"naca": str(a["naca"])}
-    return {"coordinates": ((1-t)*section_profile(a) + t*section_profile(b)).tolist()}
+    # Use corresponding mean-line stations, even when only one section has
+    # a sharp, logarithmic 6-series tail and the other comes from a DAT.
+    sections = [parse_naca(str(s["naca"])) for s in (a,b) if "naca" in s]
+    singular = any(s.singular_tail for s in sections)
+    samples = 201 if any(s.family != "4" for s in sections) else 81
+    start,end = (section_profile(s, samples, singular_tail=singular) for s in (a,b))
+    return {"coordinates": ((1-t)*start + t*end).tolist()}
 
 
 def section_drag(exe, folder, p, reynolds, mach, target, run):

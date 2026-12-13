@@ -180,6 +180,10 @@ class Project:
         if task["hash"] != file_hash(path):
             raise ValueError("结果文件已变化 · Result checksum mismatch")
         result = read(path,512*1024**2)
+        # Beta 1 never ran the optional second mesh. Migrate the in-memory
+        # snapshot only, after checking the original file's checksum.
+        if result["module"]=="airfoil":
+            result["inputs"].setdefault("panel_check",False)
         if result["module"] != task["module"] or result["inputs"] != task["inputs"]:
             raise ValueError("Result does not match saved inputs")
         return result

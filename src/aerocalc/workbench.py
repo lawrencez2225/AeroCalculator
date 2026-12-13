@@ -239,6 +239,9 @@ class Workbench(QWidget):
 
     def refresh(self):
         valid=not self.window.invalid_inputs(self.key)
+        if self.drawing and self.key in ("airfoil","wing"):
+            # An invalid partial code must not appear to describe the previous profile.
+            self.drawing.setVisible("naca" not in self.window.invalid_inputs(self.key))
         self.run_button.setEnabled(valid)
         if hasattr(self,"next_button"):
             self.next_button.setEnabled(valid)

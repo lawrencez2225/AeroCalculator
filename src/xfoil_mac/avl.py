@@ -9,6 +9,7 @@ from pathlib import Path
 
 from .data import atomic_text, positive_finite, sha256_file
 from .geometry import inspect_points, load_coordinates, valid_naca4
+from .naca import parse_naca, profile
 
 
 def _number(value, name, positive=False):
@@ -137,11 +138,8 @@ def check_wing(config: dict, model_folder: Path | None = None) -> dict:
                 raise ValueError(
                     "Each section needs exactly one naca or airfoil"
                 )
-            if "naca" in section and not valid_naca4(str(section["naca"]), thin=True):
-                raise ValueError(
-                    "AVL NACA sections require a four-digit string"
-                )
             if "naca" in section:
+                section["naca"] = parse_naca(str(section["naca"]), thin=True).code
                 continue
             if model_folder is not None:
                 relative = Path(section["airfoil"])
@@ -218,16 +216,19 @@ def geometry_text(config: dict, destination: Path) -> str:
                     str(section[k]) for k in ("x", "y", "z", "chord", "twist")
                 ),
             ]
-            if "naca" in section:
+            if "naca" in section and valid_naca4(section["naca"], thin=True):
                 lines += ["NACA", str(section["naca"])]
             else:
+                # AVL only decodes four digits. IBX=300 permits 299 contour nodes.
+                points = (profile(section["naca"], 150) if "naca" in section
+                          else section["coordinates"])
                 name = f"section_{i:02d}_{j:02d}.dat"
                 atomic_text(
                     destination / name,
-                    "Normalized section copy\n"
+                    "AeroCalculator section\n"
                     + "".join(
                         f"{x:.10g} {y:.10g}\n"
-                        for x, y in section["coordinates"]
+                        for x, y in points
                     ),
                 )
                 lines += ["AFILE", name]

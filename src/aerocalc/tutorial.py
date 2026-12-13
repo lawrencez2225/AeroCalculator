@@ -15,8 +15,8 @@ LESSONS = {
         "Enter 2412 in the NACA field. Use Re = 1e6, Mach 0.1 and −2° to 8° in 2° steps. Watch the profile change.",
         "示例中选“压力分布”第 2 点 0°，升力系数 CL 约 0.2384，阻力系数 CD 约 0.00569。看“诊断”，收敛也可能有分离警告。|"
         "In the example choose Pressure distribution, point 2 at 0°. Expect lift CL ≈ 0.2384 and drag CD ≈ 0.00569. Check Diagnostics for separation even if converged.",
-        "只改翼型，试试对称翼型 0012，再计算并点“对比”。在相同攻角看 CL，在相同 CL 比较 CD。|"
-        "Try the symmetric 0012, run again and choose Compare. Check CL at equal incidence and CD at equal CL.",
+        "点“参数设置”里的 NACA ▾，试试 23012、23112 或 63-412。高级参数可打开面板敏感性检查，在“数据”中比较两次计算。|"
+        "In Inputs choose 23012, 23112 or 63-412 from NACA ▾. Enable Panel sensitivity in advanced inputs and compare both grids in Data.",
     ),
     "wing": (
         "从翼展 8 m、根弦与梢弦均为 1 m 的矩形翼开始。拖动旋转，滚轮缩放，双击复位。|"

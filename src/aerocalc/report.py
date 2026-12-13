@@ -14,6 +14,8 @@ NIGHT = ("#54D5C7", "#FFAF72", "#75B5FF", "#CE9BFF", "#FF90A8", "#97DD8B", "#E7C
 
 TABLES = dict(
     polar="极曲线|Polar", pressure="压力分布|Pressure", boundary_layer="边界层|Boundary layer",
+    contour="输入翼型坐标|Input contour",
+    sensitivity="面板敏感性|Panel sensitivity",
     wing="机翼系数|Wing coefficients", strips="条带载荷|Strip loads", derivatives="稳定性导数|Stability derivatives",
     cycle="循环性能|Cycle metrics", stations="站位参数|Stations", paths="过程路径|Paths",
     cycle_map="循环热图|Cycle map", flow="总静关系|Flow", flow_sweep="马赫数扫描|Mach sweep",

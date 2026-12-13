@@ -18,6 +18,11 @@ https://github.com/lawrencez2225/XFOIL-Designer-Public
 The integrated Gas Turbine calculations are an author-provided snapshot.
 The new interface and changes in this repository use GPL-3.0-only.
 
+NACA section mapping tables, construction and example coordinate data are
+adapted from public-domain NACA456 by Ralph L. Carmichael, Public Domain
+Aeronautical Software. See docs/NUMERICS.md for the algorithm and revisions.
+https://www.pdas.com/naca456.html
+
 XFOIL 6.996 by Mark Drela. AVL 3.40b by Mark Drela and Harold Youngren.
 Xplot11 by Harold Youngren and Mark Drela. See the source headers, GPL-2.0.txt
 and Library-GPL-2.0.txt. The combined programs use the GPLv3 option. EISPACK
