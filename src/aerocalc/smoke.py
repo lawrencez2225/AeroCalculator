@@ -64,6 +64,33 @@ def run(out):
         def events():
             app.processEvents()
             require(not record["errors"] and not w.errors, str(record["errors"]+w.errors)[:1200])
+        def check_inputs():
+            """Measure actual laid-out rows, including folded and conditional fields."""
+            form=w.page.form
+            if not form or not form.controls:
+                return
+            from .widgets import Choice
+            for _ in range(3):
+                events()
+            offsets=set()
+            for key,control in form.controls.items():
+                name=f"{w.view}/{key} ({w.lang}, pro={w.pro})"
+                require((control.width(),control.height())==(180,32),"Field size "+name)
+                if isinstance(control,Choice):
+                    metrics=control.fontMetrics()
+                    for i in range(control.count()):
+                        require(metrics.horizontalAdvance(control.itemText(i))+26<=control.width(),
+                                "Option too long "+name+" "+control.itemText(i))
+                if not control.isVisible():
+                    continue
+                units=form.rows[key].layout().itemAt(2).widget()
+                offsets.add((control.x(),units.x()))
+                require(units.x()>=control.x()+control.width() and
+                        units.x()+units.width()<=form.rows[key].width(),"Unit clipping "+name)
+            require(len(offsets)<=1,"Misaligned fields "+w.view+" "+str(offsets))
+            require(not form.scroller.horizontalScrollBar().maximum(),"Hidden form overflow "+w.view)
+            record.setdefault("input_sizes",{})[f"{w.view}-{w.lang}-{'pro' if w.pro else 'guided'}"]=[
+                180,32,len(form.controls)]
         def shot(name):
             for _ in range(4):
                 events()
@@ -105,12 +132,30 @@ def run(out):
         for module in MODULES:
             w.navigate(module)
             require(w.tutorial_step==0,"Wrong module lesson")
+            check_inputs()
             for step in range(5):
                 require(w.tutorial_step==step and w.page.tutorial.body.text(),"Missing tutorial text")
                 if step!=4:
                     w.page.tutorial.forward.click()
         w.page.tutorial.forward.click()
         require(w.tutorial_step is None and digest(project.values)==untouched,"Tutorial modified inputs")
+        w.resize(970,605)
+        w.set_mode(True)
+        for module in MODULES:
+            w.navigate(module)
+            form=w.page.form
+            expanded=form.expanded
+            if not expanded:
+                form.toggle()
+            check_inputs()
+            if module=="engine":
+                shot("compact")
+            if not expanded:
+                form.toggle()
+        w.resize(1280,812)
+        w.set_mode(False)
+        require(digest(project.values)==untouched,"Layout check changed inputs")
+        mark("Aligned numeric, NACA and choice inputs")
         w.navigate(None)
         w.switch_language()
         for text in ("喷管","nozzle"):
@@ -118,6 +163,8 @@ def run(out):
             guide.search.setText(text)
             guide.find()
             require(guide.reader.textCursor().hasSelection(),"Missing offline help")
+            require("63-412" in guide.reader.toPlainText() and "23112" in guide.reader.toPlainText(),
+                    "Missing NACA tutorial in packaged help")
             guide.tutorial_button.click()
             require(w.tutorial_step==0,"Guide tutorial did not open")
             w.page.tutorial.leave.click()
@@ -128,6 +175,7 @@ def run(out):
         results={}
         for key in ("airfoil","wing","cycle","flow","nozzle","jet","fan","engine","verify"):
             w.navigate(key)
+            check_inputs()
             if key=="airfoil":
                 w.page.form.controls["iterations"].setText("220")
                 w.set_mode(True)
@@ -240,9 +288,18 @@ def run(out):
         require(len(grids)==3 and grids[0]["check_status"]=="ok"
                 and abs(grids[0]["CL"]-.3615)<.0002,"6-series polar or mesh check mismatch")
         panel=w.page.result_view
+        require("0.3615" in w.page.tutorial.body.text() and "63-412" in w.page.tutorial.body.text(),
+                "Tutorial did not follow the active polar")
         panel.tables.choice.setCurrentIndex(panel.tables.names.index("sensitivity"))
         panel.tabs.setCurrentIndex(1)
         shot("sensitivity")
+        w.set_mode(True)
+        w.page.form.controls["naca"].setText("23012")
+        check_inputs()
+        require("0.3615" not in w.page.tutorial.body.text(),"Stale tutorial after editing")
+        w.page.form.controls["naca"].setText("63-412")
+        require("0.3615" in w.page.tutorial.body.text(),"Tutorial did not match restored data")
+        w.set_mode(False)
         w.restore(original)
         mark("NACA presets, six-series polar and two panel grids")
         w.navigate("flow")

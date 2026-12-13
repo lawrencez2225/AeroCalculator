@@ -136,7 +136,7 @@ class Charts(QWidget):
         lay.setContentsMargins(0,9,0,0)
         lay.setSpacing(5)
         head,row=box(horizontal=True,gap=3)
-        row.addWidget(self.choice,4)
+        row.addWidget(self.choice,3)
         row.addWidget(self.profile,3)
         row.addStretch(1)
         for key,tip,func in [("pan","平移|Pan",self.toolbar.pan),

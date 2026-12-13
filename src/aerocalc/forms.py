@@ -1,8 +1,8 @@
 """Localized parameter editor. A valid edit updates only the changed input."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QEvent, Signal
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QLineEdit, QSizePolicy, QComboBox, QMenu
+from PySide6.QtCore import Qt, QEvent, QSize, Signal
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QLineEdit, QSizePolicy, QMenu
 
 from xfoil_mac.naca import parse_naca
 
@@ -126,6 +126,14 @@ def advanced_text(key, params, lang):
 
 class ParameterPane(QWidget):
     edited=Signal()
+    # Logical pixels. Both layouts share these columns, including rows
+    # with a menu, no units, a warning border or hidden advanced settings.
+    FIELD_WIDTH=180
+    FIELD_HEIGHT=32
+    UNIT_WIDTH=60
+    GAP=5
+    # Room for the wrapped label, the scrollbar and the outer card margins.
+    CARD_WIDTH=FIELD_WIDTH+UNIT_WIDTH+2*GAP+100+46
 
     def __init__(self, key, params, lang, pro, theme, drafts, expanded=False):
         super().__init__()
@@ -152,43 +160,40 @@ class ParameterPane(QWidget):
             for f in self.fields:
                 if f.advanced!=advanced:
                     continue
-                row, layout=box(horizontal=True,gap=7)
+                row, layout=box(horizontal=True,gap=self.GAP)
                 name=label(self.t(f.label),wrap=True)
                 name.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Preferred)
                 layout.addWidget(name,1)
                 v=params[f.key]
                 if f.options:
                     control=Choice()
-                    control.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-                    control.setMinimumContentsLength(5)
                     for val, description in f.options.items():
                         control.addItem(self.t(description),val)
                     control.setCurrentIndex(list(f.options).index(v))
-                    control.setMinimumWidth(133 if pro else 165)
-                    control.setMaximumWidth(240)
                     control.currentIndexChanged.connect(lambda i,f=f:self.select(f,i))
-                    layout.addWidget(control,2)
                 else:
                     raw=str(v) if not isinstance(v,float) or not v.is_integer() else str(int(v))
                     control=QLineEdit(drafts.get(f.key,raw))
-                    control.setMinimumWidth(82)
-                    control.setMaximumWidth((145 if pro else 192) if f.key=="naca" else (106 if pro else 138))
                     control.setAlignment(Qt.AlignmentFlag.AlignRight)
                     control.setMaxLength(64 if f.key=="naca" else 32)
                     control.textChanged.connect(lambda text, f=f:self.edit(f,text))
                     control.setProperty("invalid",f.key in drafts)
-                    layout.addWidget(control)
-                    if f.key=="naca":
-                        u=button("NACA ▾",role="link",tip=self.t("选择翼型编号示例|Choose a NACA example"))
-                        self.naca_menu=QMenu(u)
-                        for code,kind in NACA_EXAMPLES:
-                            self.naca_menu.addAction(code+"    "+self.t(kind),
-                                lambda checked=False,c=code:self.controls["naca"].setText(c))
-                        u.setMenu(self.naca_menu)
-                    else:
-                        u=label(f.unit,"caption")
-                        u.setFixedWidth(44)
-                    layout.addWidget(u)
+                control.setFixedSize(self.FIELD_WIDTH,self.FIELD_HEIGHT)
+                layout.addWidget(control)
+                if f.key=="naca":
+                    u=button("NACA",role="link",glyph="chevdown",color=theme.accent,
+                             tip=self.t("选择翼型编号示例|Choose a NACA example"))
+                    u.setStyleSheet("QPushButton#link {padding:0;}")
+                    u.setIconSize(QSize(14,14))
+                    self.naca_menu=QMenu(u)
+                    for code,kind in NACA_EXAMPLES:
+                        self.naca_menu.addAction(code+"    "+self.t(kind),
+                            lambda checked=False,c=code:self.controls["naca"].setText(c))
+                    u.setMenu(self.naca_menu)
+                else:
+                    u=label(f.unit,"caption")
+                u.setFixedSize(self.UNIT_WIDTH,self.FIELD_HEIGHT)
+                layout.addWidget(u)
                 control.setAccessibleName(name.text())
                 control.setObjectName(f.key)
                 tip=field_help(f,lang)

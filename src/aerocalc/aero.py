@@ -200,11 +200,18 @@ def panel_sensitivity(p, rows, points, target, run):
     work = Points(run, "xfoil", config, prefix="mesh")
     report = []
     passed = []
+    # Keep the swept variable and differences visible without scrolling.
+    # Fix the column order even when the first operating point failed.
+    swept = {"alpha":"alpha", "cl":"CL", "re":"Re", "mach":"Mach"}[p["study"]]
+    response = "delta_alpha" if target is not None else "delta_CL"
+    first = ("point", swept, "panels", "check_panels", "delta_CD_pct", response, "delta_CD",
+             "delta_CM", "status", "check_status", "reason")
     for i, row in enumerate(rows):
         run.check()
         run.progress(.5+.5*i/len(rows), f"XFOIL  {other}   {i+1} / {len(rows)}")
-        record = dict(point=i+1, panels=panels, check_panels=other, status=row["status"],
-                      Re=row["Re"], Mach=row["Mach"], reason=row["reason"])
+        record = dict.fromkeys(first)
+        record.update(point=i+1, panels=panels, check_panels=other, status=row["status"],
+                      alpha=row["alpha"], Re=row["Re"], Mach=row["Mach"], reason=row["reason"])
         report.append(record)
         if "CL" not in row:
             record["check_status"] = "unchecked"
@@ -224,7 +231,8 @@ def panel_sensitivity(p, rows, points, target, run):
         record["reason"] = " / ".join(filter(None,(record["reason"],repeat["reason"])))
         for key in ("alpha","CL","CD","CM"):
             record["check_"+key] = repeat[key]
-            record["delta_"+key] = repeat[key]-row[key]
+            # Polar coefficients contain at most five decimal places.
+            record["delta_"+key] = round(repeat[key]-row[key], 10)
         record["delta_CD_pct"] = 100*record["delta_CD"]/row["CD"]
         if repeat["status"]==row["status"]=="ok":
             passed.append(abs(record["delta_CD_pct"]))

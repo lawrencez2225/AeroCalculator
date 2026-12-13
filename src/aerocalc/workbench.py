@@ -44,6 +44,7 @@ class TutorialBar(QWidget):
     def __init__(self, window, key):
         super().__init__()
         self.window,self.key=window,key
+        self.result=None
         t=window.t
         layout=QVBoxLayout(self)
         layout.setContentsMargins(0,0,0,0)
@@ -69,7 +70,7 @@ class TutorialBar(QWidget):
         self.window.tutorial_step=index
         t=self.window.t
         self.title.setText(f"{t('新手教程|Tutorial')}    {index+1} / {len(TITLES)}    ·    {t(TITLES[index])}")
-        self.body.setText(t(lesson(self.key,index)))
+        self.body.setText(t(lesson(self.key,index,self.result)))
         self.back.setEnabled(index>0)
         self.forward.setText(t("完成|Finish" if index==len(TITLES)-1 else "下一步|Next"))
 
@@ -131,7 +132,7 @@ class Workbench(QWidget):
             self.build_form()
             self.center.setStretchFactor(0,1)
             self.center.setStretchFactor(1,0)
-            self.center.setSizes([740,356 if self.lang=="en" else 324])
+            self.center.setSizes([740,ParameterPane.CARD_WIDTH+12])
         elif self.step==2:
             self.build_visual()
         else:
@@ -160,7 +161,7 @@ class Workbench(QWidget):
         if not self.pro:
             self.next_button=button(self.t("下一步，核对参数|Next · Review"),lambda:self.window.set_step(1),"primary","next")
             col.addWidget(self.next_button)
-        w.setMinimumWidth(287 if self.lang=="zh" else 315)
+        w.setMinimumWidth(ParameterPane.CARD_WIDTH)
         self.center.addWidget(w)
 
     def build_review(self):
@@ -264,3 +265,9 @@ class Workbench(QWidget):
                     self.result_view=None
                 self.show_result(latest)
             self.stack.setCurrentWidget(self.result_view if self.result_view and latest else self.intro)
+        if self.window.tutorial_step is not None and self.key=="airfoil":
+            current=self.result_view
+            # Never quote coefficients for stale inputs, including partial edits.
+            self.tutorial.result=(current.result if latest and current
+                                  and latest["id"]==current.task["id"] else None)
+            self.tutorial.show_step(self.window.tutorial_step)

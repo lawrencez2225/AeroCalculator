@@ -13,14 +13,14 @@ LESSONS = {
     "airfoil": (
         "在 NACA 栏输入 2412。保留 Re = 100 万、Mach = 0.1，攻角从 −2° 到 8°，步长 2°。轮廓会随编号变化。|"
         "Enter 2412 in the NACA field. Use Re = 1e6, Mach 0.1 and −2° to 8° in 2° steps. Watch the profile change.",
-        "示例中选“压力分布”第 2 点 0°，升力系数 CL 约 0.2384，阻力系数 CD 约 0.00569。看“诊断”，收敛也可能有分离警告。|"
-        "In the example choose Pressure distribution, point 2 at 0°. Expect lift CL ≈ 0.2384 and drag CD ≈ 0.00569. Check Diagnostics for separation even if converged.",
-        "点“参数设置”里的 NACA ▾，试试 23012、23112 或 63-412。高级参数可打开面板敏感性检查，在“数据”中比较两次计算。|"
-        "In Inputs choose 23012, 23112 or 63-412 from NACA ▾. Enable Panel sensitivity in advanced inputs and compare both grids in Data.",
+        "计算后打开“计算结果 → 图表 → 压力分布”，选择一个工况读升力系数 CL 和阻力系数 CD。到“诊断”查看分离警告。|"
+        "After running, open Results → Plots → Pressure distribution. Choose a point to read lift CL and drag CD. Check Diagnostics for separation warnings.",
+        "点“参数设置”里的 NACA 菜单，试试 23012、23112 或 63-412。高级参数可打开面板敏感性检查，在“数据”中比较两次计算。|"
+        "In Inputs choose 23012, 23112 or 63-412 from the NACA menu. Enable Panel sensitivity in advanced inputs and compare both grids in Data.",
     ),
     "wing": (
-        "从翼展 8 m、根弦与梢弦均为 1 m 的矩形翼开始。拖动旋转，滚轮缩放，双击复位。|"
-        "Start with an 8 m span and 1 m root and tip chords. Drag to rotate, scroll to zoom and double-click to reset.",
+        "从翼展 8 m、根弦与梢弦均为 1 m 的矩形翼开始。选“指定升力”，目标 CL 取 0.5。拖动旋转，滚轮缩放，双击复位。|"
+        "Start with an 8 m span and 1 m root and tip chords. Choose Target CL and set 0.5. Drag to rotate, scroll to zoom and double-click to reset.",
         "在展向载荷图上看升力如何从翼根分布到翼尖。诱导阻力和给定的型阻是两项，AVL 无法预测失速。|"
         "Inspect the load from root to tip. Distinguish induced drag from the specified profile drag. AVL does not predict stall.",
         "只把梢弦改为 0.6 m，再次计算，点“对比”。比较相同 CL 下的诱导阻力，留意参考面积也变了。|"
@@ -85,8 +85,34 @@ LESSONS = {
 }
 
 
-def lesson(key, step):
-    setup, result, experiment = LESSONS[key]
+def _read_polar(result):
+    """Use a visible case number, including gaps where a solve failed."""
+    tables = result.get("tables", {})
+    points = [p for p in tables.get("polar", []) if p.get("CL") is not None]
+    if not points:
+        return LESSONS["airfoil"][1]
+    point = min(points, key=lambda p: (p["status"] != "ok", abs(p["alpha"])))
+    case = point["point"]
+    inputs = result["inputs"]
+    code = "" if "coordinates" in inputs else "NACA " + inputs["naca"] + "  "
+    sweep = {"re":f"Re {point['Re']:.5g}", "mach":f"M {point['Mach']:.5g}"}.get(
+        inputs["study"], f"α {point['alpha']:g}°")
+    values = (f"{code}#{case}   {sweep}   "
+              f"CL {point['CL']:.4f}   CD {point['CD']:.5f}")
+    if point["status"] != "ok":
+        return (f"{values}。此点有警告，先到“诊断”核对原因。|"
+                f"{values}. This point is flagged. Check Diagnostics before using it.")
+    if "sensitivity" in tables:
+        return (f"{values}。到“数据 → 面板敏感性”核对两次诊断和 ΔCD。差值小也需要对照实验。|"
+                f"{values}. Open Data → Panel sensitivity. Check both statuses and ΔCD. A small change still needs experimental validation.")
+    return (f"{values}。选“图表 → 压力分布”的 #{case}，查看上下表面的压力差。|"
+            f"{values}. Choose #{case} in Plots → Pressure distribution and compare upper and lower surfaces.")
+
+
+def lesson(key, step, result=None):
+    setup, reading, experiment = LESSONS[key]
+    if key == "airfoil" and step == 2 and result:
+        return _read_polar(result)
     return (
         setup,
         "点击“计算”，等待底部进度结束。若失败，打开“计算历史”查看日志。|"
@@ -94,7 +120,7 @@ def lesson(key, step):
         if key == "verify" else
         "核对单位和高级参数。入门模式可点“核对参数”，然后点“计算”。失败时到“计算历史”查看日志。|"
         "Check units and advanced inputs. In Guided mode use Review, then Run. If the task fails, open its log in History.",
-        result,
+        reading,
         experiment,
         "点顶部保存图标。移动时带上 .aero 和配套的 runs- 目录。点“导出”保存当前表格 CSV 或离线 HTML 报告。|"
         "Use the save icon. Move the .aero file with its runs- folder. Export the active table as CSV or the offline report as HTML.",

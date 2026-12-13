@@ -127,6 +127,8 @@ def test_target_lift_and_failed_second_mesh_preserve_base(tmp_path,monkeypatch):
     params=dict(naca="63-412",study="cl",cl=.5,panel_check=True)
     result=calculate("airfoil",params,Run(tmp_path))
     row=result["tables"]["sensitivity"][0]
+    assert result["columns"]["sensitivity"][:6]==[
+        "point","CL","panels","check_panels","delta_CD_pct","delta_alpha"]
     assert row["CL"]==row["check_CL"]==.5
     assert row["delta_alpha"]==pytest.approx(row["check_alpha"]-row["alpha"])
     def unavailable(*_):
@@ -137,6 +139,54 @@ def test_target_lift_and_failed_second_mesh_preserve_base(tmp_path,monkeypatch):
     assert repeat["tables"]["polar"]==result["tables"]["polar"]
     assert repeat["tables"]["sensitivity"][0]["check_status"]=="invalid"
     assert repeat["resumed"]==1 and repeat["warnings"]
+
+
+@pytest.mark.parametrize("mode,field,limit", [("re","Re",2e6), ("mach","Mach",.3)])
+def test_two_grids_keep_sweep_conditions(tmp_path,mode,field,limit):
+    params=dict(naca="64A410",study=mode,start=0.,panels=400,panel_check=True,count=2)
+    result=calculate("airfoil",params,Run(tmp_path))
+    assert result["columns"]["sensitivity"][:2]==["point",field]
+    rows=result["tables"]["sensitivity"]
+    assert [r[field] for r in rows]==[params.get(mode,defaults("airfoil")[mode]),limit]
+    assert all(r["alpha"]==r["check_alpha"]==0. and r["check_panels"]==267 for r in rows)
+    # Check the last point against a separate one-point run at the swept value.
+    single=dict(naca=params["naca"],panels=267,start=0.,end=0.,**{mode:limit})
+    last=calculate("airfoil",single,Run(tmp_path/"single"))["tables"]["polar"][0]
+    for name in ("CL","CD","CM"):
+        assert rows[-1]["check_"+name]==last[name]
+
+
+def test_incomplete_sweep_preserves_conditions_and_case_numbers(tmp_path,monkeypatch):
+    from aerocalc.tutorial import lesson
+    original=aero.section_point
+    def fail_first(exe,folder,params,angle,*args):
+        if angle == -2:
+            raise ValueError("NO_CONVERGED_POLAR")
+        return original(exe,folder,params,angle,*args)
+    monkeypatch.setattr(aero,"section_point",fail_first)
+    result=calculate("airfoil",dict(start=-2.,end=0.,naca="63-412",panel_check=True),Run(tmp_path))
+    failed,solved=result["tables"]["sensitivity"]
+    assert failed["alpha"]==-2 and failed["status"]=="invalid" and failed["check_status"]=="unchecked"
+    assert failed["delta_CD_pct"] is None and solved["delta_CD"]==.00001
+    assert result["columns"]["sensitivity"][:6]==[
+        "point","alpha","panels","check_panels","delta_CD_pct","delta_CL"]
+    assert "NACA 63-412  #2" in lesson("airfoil",2,result)
+
+
+@pytest.mark.parametrize("code,inputs,expected,second_cd", [
+    ("23012",dict(re=3362000,mach=.077,study="cl",cl=.4), (2.406,.4,.00564),.00565),
+    ("63-415",dict(re=1600000,mach=.118,start=8.,end=8.), (8.,1.2393,.01377),.01380),
+])
+def test_documented_tunnel_comparison_predictions(tmp_path,code,inputs,expected,second_cd):
+    # Regress only the solver predictions. Experimental discrepancies are
+    # reported explicitly in the guide and are not acceptance tolerances.
+    params=dict(naca=code,panel_check=True,**inputs)
+    checked=calculate("airfoil",params,Run(tmp_path))["tables"]["sensitivity"][0]
+    assert checked["status"]==checked["check_status"]=="ok"
+    assert checked["alpha"]==pytest.approx(expected[0],abs=.0011)
+    assert checked["CL"]==pytest.approx(expected[1],abs=.00011)
+    assert checked["CD"]==pytest.approx(expected[2],abs=.000011)
+    assert checked["check_CD"]==pytest.approx(second_cd,abs=.000011)
 
 
 def test_avl_mixed_wing_file_sections_and_strip_grid(tmp_path):

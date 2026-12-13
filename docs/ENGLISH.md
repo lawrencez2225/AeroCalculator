@@ -28,9 +28,30 @@ Starting the tutorial keeps your inputs. **Example** replaces them, so save a co
 
 In professional mode, the sidebar shows recent runs under the active model. Hover over a run for its timestamp and main result. Select it to restore that run's inputs and outputs. This replaces the current inputs, so run the new case or save a copy before restoring an earlier one.
 
+## Choosing a NACA section
+
+In Airfoil or Wing, type a designation or open the **NACA** menu beside the code. Focus the input to read the thickness and design parameters. Design CL sets the mean line. **Target CL** is a separate operating condition.
+
+| Family | Examples | Interpretation |
+| --- | --- | --- |
+| Four digits | `0012`, `2412` | Standard symmetric or cambered section. The last two digits give thickness in percent. |
+| Five digits | `23012`, `23112` | The third digit selects normal (0) or reflex (1). Both examples have design CL 0.3 and maximum camber at 15% chord. |
+| 6-series | `63-412`, `65(3)-218` or `653218` | Families 63 through 67, thickness 02–21%. Parentheses denote the nominal low-drag range. |
+| 6A-series | `64A410`, `64(1)A212` | Families 63A, 64A and 65A, thickness 02–15%. Modified a = 0.8 mean line. |
+
+Compact five-digit strings beginning with 63 through 67 denote the 6-series. Type `63-012` for clarity when entering `63012`. Standard 6-series loading defaults to a = 1. Use `65(3)-218 a=0.5` to specify the chord fraction under uniform loading from 0 to 1. The range marker does not independently reshape the section. Import DAT coordinates for an exact historical variant, combined mean lines or a particular specimen.
+
+**Try a second grid.** Choose `63-412`, set both angles to 0°, Re to 1e6, Mach to 0.1 and Ncrit to 9. Enable **Advanced settings → Panel sensitivity**. Run and open **Data → Panel sensitivity**. At 240 and 360 panels, expect CL near 0.3615 and 0.3616, CD near 0.00571 and 0.00572. Differences are check minus original. At fixed CL compare the angles and drag. Above 333 base panels, the comparison uses a coarser grid to stay within 500 panels.
+
+Check **Diagnostics** for separation and missing points. Repeating with another mesh addresses only part of the numerical uncertainty. Low drag depends strongly on disturbances, roughness and transition. Consult experiments near stall or widespread separation. Select **Target CL** and set 0.5. Run `63-412` and `23012` with identical Reynolds number, Mach and transition conditions. Use **Compare** to examine drag at the same CL.
+
+**Why check experiments?** For `63-415` at 8°, Re 1.6 million, Mach 0.118 and Ncrit 9, the lift-to-drag ratios at 240 and 360 panels are about 90.0 and 89.85. Risø-R-1193(EN) reports about 67 at 8° for the original smooth section in a tunnel with about 1% turbulence. Transition, specimen and tunnel conditions were not matched here. Two grids can agree closely and still differ substantially from measurements. Do not apply this difference as a general correction.
+
+**Data → Input contour** shows the coordinates sent to XFOIL for five-digit and 6-series sections. XFOIL redistributes its panels over the full profile. Cambered 6-series sections with a = 1 have a singular trailing-edge slope. XFOIL splines from the 98% station to the exact edge. The 6A thickness follows the tangent beyond 95% chord.
+
 ## Models and limits
 
-- **Airfoil** uses the viscous two-dimensional XFOIL solver with a four-digit NACA code or a coordinate file. Choose angle, Reynolds, Mach or target lift. Re and Mach sweeps hold incidence fixed. The overview chooses the highest lift-to-drag ratio among unflagged points when available. Selecting a particular Cp or boundary-layer profile displays its coefficients. Take care near separation. A converged polar point alone cannot establish stall.
+- **Airfoil** uses the viscous two-dimensional XFOIL solver with a NACA code or a coordinate file. Choose angle, Reynolds, Mach or target lift. Re and Mach sweeps hold incidence fixed. The overview chooses the highest lift-to-drag ratio among unflagged points when available. Selecting a particular Cp or boundary-layer profile displays its coefficients. Take care near separation. A converged polar point alone cannot establish stall.
 - **Wing** uses AVL for thin lifting surfaces. Drag to rotate the view, scroll to zoom and double-click to reset. Inspect strip loads, induced drag and stability derivatives. A prescribed profile coefficient or section-by-section XFOIL estimates can be used. An incomplete set of section estimates leaves integrated profile and total drag unavailable. The raw AVL `CDtot` and the estimate `CD_total` have distinct meanings.
 - **Brayton cycle** compares actual and ideal air-standard cycles with variable properties. Temperature–entropy paths are illustrative. The optional map spans pressure ratios 2 to 60 and inlet temperatures 1000 to 1800 K.
 - **Flow relations** converts static inputs to stagnation conditions. At Mach zero the two states coincide. For **Nozzle**, reduce the back pressure of a converging nozzle and observe choking at Mach one. Check the pressure thrust contribution.
@@ -45,7 +66,7 @@ If diagnostics flag **Extrapolated properties**, inspect the temperature and spe
 Use **File → Import case**. The application reads the original without moving or modifying it. To preserve current inputs independently, save a copy beforehand.
 
 - A single-contour Selig DAT file has optional header text and two whitespace-separated columns. Trace from the upper trailing edge to the leading edge and back along the lower surface, or in reverse. Transforms normalize the chord. The 2D solver accepts at most 2000 points. The current operating conditions are preserved.
-- An XFOIL Designer wing JSON specifies references, surfaces, sections and cases. Provide one four-digit `naca` or one relative `airfoil` DAT path inside the model directory per section. AVL accepts 5 to 300 contour points. Mirrored surfaces use the nonnegative y half. Each case takes either `alpha` or `cl`, plus optional `beta`. The geometry and cases come from the imported model. Embedded coordinates travel with the project. Use **Example** to switch back to the parametric wing.
+- An XFOIL Designer wing JSON specifies references, surfaces, sections and cases. Provide one `naca` string such as `"23012"` or `"63-412"`, or one relative `airfoil` DAT path inside the model directory per section. AVL accepts 5 to 300 contour points. Mirrored surfaces use the nonnegative y half. Each case takes either `alpha` or `cl`, plus optional `beta`. The geometry and cases come from the imported model. Embedded coordinates travel with the project. Use **Example** to switch back to the parametric wing.
 - A Gas Turbine `gas-turbine-case` v1 JSON restores the specified fuel and map parameters. Change the study to **Design point** if you need only one case.
 - Importing AeroCalculator result JSON restores its inputs. Open the `.aero` file for the original history.
 
