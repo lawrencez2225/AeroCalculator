@@ -292,9 +292,44 @@ def test_rotated_scaled_dat_still_normalizes_without_unit_chord_landmarks():
 def test_6_series_wing_section_drag_is_real(tmp_path):
     result=calculate("wing",dict(naca="63-412",study="cl",ny=4,viscous=True),Run(tmp_path))
     row=result["tables"]["wing"][0]
-    assert row["Alpha"]==pytest.approx(2.52542,abs=.001)
+    assert row["Alpha"]==pytest.approx(3.11804,abs=.001)
+    assert row["Cmtot"]==pytest.approx(-.08729,abs=.0001)
+    assert row["CDind"]==pytest.approx(.0102753,abs=.00001)
+    assert any("Refine both grid directions" in note for note in result["notices"])
     assert row["section_coverage"]==1 and .005<row["CD_profile"]<.007
     assert row["CD_total"]==pytest.approx(row["CDind"]+row["CD_profile"])
+
+
+def test_avl_resolves_uniform_loading_mean_line_near_the_trailing_edge(tmp_path):
+    # For a=1 the thin, infinite-span limit at zero incidence is a uniform
+    # chord load. Its resultant acts at mid-chord and Cm(c/4) = -0.4/4.
+    # A thin, high-aspect-ratio wing approaches this reference from below
+    # in moment magnitude. Smearing the endpoint slope caused an overshoot.
+    moments=[]
+    for nx in (8,12,24):
+        p=dict(naca="63-402",span=40.,twist=0.,mach=0.,start=0.,end=0.,
+               profile_drag=0.,nx=nx,ny=20)
+        result=calculate("wing",p,Run(tmp_path/str(nx)))
+        row=result["tables"]["wing"][0]
+        assert 0.<row["CLtot"]<.4
+        moments.append(row["Cmtot"])
+    assert -.1 < moments[-1] < -.094
+    assert moments[2] < moments[1] < moments[0] < 0.
+
+
+@pytest.mark.parametrize("code",["0012","2412","23012","23112","63-412","64A410"])
+def test_avl_coordinate_input_reproduces_section_loads(tmp_path,code):
+    params=defaults("wing")|dict(naca=code,study="cl",ny=4)
+    model=aero.wing_config(params)
+    for section in model["surfaces"][0]["sections"]:
+        del section["naca"]
+        section["coordinates"]=profile(code,150).tolist()
+    reference=calculate("wing",params,Run(tmp_path/"code"))["tables"]["wing"][0]
+    actual=calculate("wing",{"wing_data":model},Run(tmp_path/"coordinates"))["tables"]["wing"][0]
+    # Four-digit designations use AVL's native analytical slopes. AFILE
+    # has to recover them from the two surfaces of the supplied contour.
+    for key,tol in (("Alpha",.001),("Cmtot",.0001),("CDind",.00001),("CLtot",.0001)):
+        assert actual[key]==pytest.approx(reference[key],abs=tol)
 
 
 def test_project_compatibility_with_first_release_inputs(tmp_path):

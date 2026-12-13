@@ -51,6 +51,12 @@ Check **Diagnostics** for separation and missing points. Repeating with another 
 
 Check geometry before comparing programs. For example, the native XFOIL command `NACA 23012` adds thickness vertically. AeroCalculator adds thickness normal to the five-digit mean line. This can affect lift, drag and moment. Load the same DAT in both programs for a direct comparison.
 
+### Try a 6-series wing
+
+1. In **Wing analysis** enter `63-412`. Select **Target CL** and enter 0.5. Keep the default rectangular wing and prescribed drag coefficient. Run and note incidence, pitching moment and induced drag.
+2. In **Advanced settings** change 12 chordwise × 24 spanwise panels per side to 16 × 32. Run again and use **Compare** to check each of the three quantities. Refine both directions. The 6,000-vortex limit includes both sides of a mirrored wing.
+3. Select **XFOIL strips** to estimate profile drag. Start with a few strips per side. If drag is blank, check coverage and diagnostics. Prefer the designation for standard sections. A dense cluster of coordinates near a sharp trailing edge can cause convergence failures. Preserve the original file and check the section separately, including transition settings. Wing DAT files allow up to 300 points per section. The 401-point airfoil export is for two-dimensional checks.
+
 ## Models and limits
 
 - **Airfoil** uses the viscous two-dimensional XFOIL solver with a NACA code or a coordinate file. Choose angle, Reynolds, Mach or target lift. Re and Mach sweeps hold incidence fixed. The overview chooses the highest lift-to-drag ratio among unflagged points when available. Selecting a particular Cp or boundary-layer profile displays its coefficients. Take care near separation. A converged polar point alone cannot establish stall.

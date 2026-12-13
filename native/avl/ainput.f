@@ -1,6 +1,7 @@
 C***********************************************************************
 C    Module:  ainput.f
 C    AeroCalculator 2026-12-13: correct NACA4 forward OML and join.
+C    Preserve cosine camber stations for AIRFOIL and AFILE inputs.
 C
 C    Copyright (C) 2002 Mark Drela, Harold Youngren
 C
@@ -747,15 +748,16 @@ C
          STOP
         ENDIF
 C
-C------ set camber and thickness, normalized to unit chord
-        NIN = MIN( 50 , IBX )
+C------ Keep the cosine stations of GETCAM. Uniform re-sampling
+C       spreads the last slope over too much chord for a=1 sections.
+        NIN = MIN( 150 , IBX )
         CALL GETCAM(XB,YB,NB,XIN,YIN,TIN,NIN,.TRUE.)
 C
 C------ store airfoil only if surface and section are active
         NASEC(ISEC) = NIN
         DO I = 1, NIN
-          XF = XFMIN + (XFMAX-XFMIN)*FLOAT(I-1)/FLOAT(NASEC(ISEC)-1)
-          XASEC(I,ISEC) = XIN(1) + XF*(XIN(NIN)-XIN(1))
+          XASEC(I,ISEC) = XIN(1) + XFMIN*(XIN(NIN)-XIN(1))
+     &                  + (XFMAX-XFMIN)*(XIN(I)-XIN(1))
           CALL AKIMA(XIN,YIN,NIN,XASEC(I,ISEC),DUMMY,SASEC(I,ISEC))
           CALL AKIMA(XIN,TIN,NIN,XASEC(I,ISEC),TASEC(I,ISEC),DUMMY)
 cc#ifdef USE_CPOML
@@ -851,15 +853,15 @@ cc#endif
          ENDDO
 C
         ELSE
-C------- camber and thickness
-         NIN = MIN( 50 , IBX )
+C------- Same distribution as inline AIRFOIL coordinates above.
+         NIN = MIN( 150 , IBX )
          CALL GETCAM(XB,YB,NB,XIN,YIN,TIN,NIN,.TRUE.)
 C
 C------- camberline slopes at specified locations from spline
          NASEC(ISEC) = NIN
          DO I = 1, NIN
-           XF = XFMIN + (XFMAX-XFMIN)*FLOAT(I-1)/FLOAT(NASEC(ISEC)-1)
-           XASEC(I,ISEC) = XIN(1) + XF*(XIN(NIN)-XIN(1))
+           XASEC(I,ISEC) = XIN(1) + XFMIN*(XIN(NIN)-XIN(1))
+     &                   + (XFMAX-XFMIN)*(XIN(I)-XIN(1))
            CALL AKIMA(XIN,YIN,NIN,XASEC(I,ISEC),DUMMY,SASEC(I,ISEC))
            CALL AKIMA(XIN,TIN,NIN,XASEC(I,ISEC),TASEC(I,ISEC),DUMMY)
 cc#ifdef USE_CPOML

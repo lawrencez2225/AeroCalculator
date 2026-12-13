@@ -175,12 +175,17 @@ def section_point(exe, folder, params, angle, reynolds, mach, target, run):
     return {"row": row, "cp": cp, "bl": bl, "panels": panels}
 
 
-def section_notes(run, codes, *, viscous=True):
+def section_notes(run, codes, *, viscous=True, for_wing=False):
     sections = [parse_naca(code, thin=True) for code in sorted(set(codes))]
     if viscous and any(s.family.startswith("6") for s in sections):
         run.note("NACA 6 系列的低阻区对转捩敏感。核对 Re、表面状态与 Ncrit，并加密面板复算。|"
                  "NACA 6-series drag depends on transition. Check Re, surface condition and Ncrit, then refine the panels.")
-    if viscous and any(s.singular_tail for s in sections):
+    singular_tail = any(s.singular_tail for s in sections)
+    if for_wing and singular_tail:
+        run.note("a=1 的 6 系列翼型在后缘附近斜率变化很快。请同时加密弦向和展向网格，比较攻角、力矩和诱导阻力。|"
+                 "The 6-series a=1 mean line turns sharply near the trailing edge. Refine both grid directions "
+                 "and compare incidence, moment and induced drag.")
+    if viscous and singular_tail:
         run.note("a=1 中弧线在尖后缘的斜率发散。XFOIL 输入在 98% 弦长后只取后缘端点，沿样条重新分布面板。|"
                  "For a=1 the mean-line slope is singular at the sharp edge. XFOIL fits a spline from the 98% station "
                  "to the trailing edge and repanels the entire profile.")
@@ -384,6 +389,8 @@ def wing_point(exe, folder, config, case, run):
         raise ValueError("AVL 网格超出求解器上限，请减少面板数。|AVL grid exceeds solver limits. Reduce panel counts.")
     if "using default zero-camber airfoil" in log:
         raise ValueError("AVL_SECTION_NOT_LOADED")
+    if "sinvrt: spline inversion failed" in log or "lefind: leading edge not found" in log:
+        raise ValueError("AVL 无法还原截面中弧线，请检查翼型坐标。|AVL could not recover the mean line. Check section coordinates.")
     totals = avl.parse_values((folder/"totals.txt").read_text(errors="replace"))
     stability = avl.parse_values((folder/"stability.txt").read_text(errors="replace"))
     strips = avl.parse_strips((folder/"strips.txt").read_text(errors="replace"), config)
@@ -420,8 +427,8 @@ def span_series(stations):
 
 def wing(p, run):
     config = validate_wing(wing_config(p))
-    section_notes(run, [s["naca"] for surf in config["surfaces"] for s in surf["sections"] if "naca" in s],
-                  viscous=p["viscous"])
+    codes = {s["naca"] for surf in config["surfaces"] for s in surf["sections"] if "naca" in s}
+    section_notes(run, codes, viscous=p["viscous"], for_wing=True)
     if p["viscous"]:
         config["profile_drag"] = 0.0
     work = Points(run, "avl", config)

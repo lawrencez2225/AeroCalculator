@@ -127,9 +127,9 @@ def test_naca_edge_cases_and_avl_dimensions(tmp_path):
 
 
 @pytest.mark.parametrize("nx,alpha,cm,cdi",[
-    (50, 2.46457,-.10394,.0102315),
-    (60, 2.45970,-.10407,.0102315),
-    (200,2.42659,-.10493,.0102319),
+    (50, 2.83420,-.09367,.0102232),
+    (60, 2.81524,-.09418,.0102236),
+    (200,2.62707,-.09914,.0102272),
 ])
 def test_avl_chordwise_limit_preserves_requested_grid(tmp_path,nx,alpha,cm,cdi):
     # Old MAKESURF allocated only 50 edges and silently truncated larger grids.
@@ -167,6 +167,8 @@ def test_avl_spanwise_mesh_must_resolve_section_intervals():
 @pytest.mark.parametrize(("message","error"),[
     ("**   Using default zero-camber airfoil","AVL_SECTION_NOT_LOADED"),
     ("* MAKESURF: Array overflow.  Increase KCMAX to 60","AVL grid exceeds solver limits"),
+    ("SINVRT: spline inversion failed.  Continuing...","could not recover the mean line"),
+    ("** LEFIND: Leading edge not found.  Continuing...","could not recover the mean line"),
 ])
 def test_avl_does_not_accept_silent_substitutions(tmp_path,monkeypatch,message,error):
     from aerocalc import aero

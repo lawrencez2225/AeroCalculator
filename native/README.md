@@ -15,7 +15,11 @@ a viscous polar with sequential pressure output and a target-lift wing solve.
   Uses its self-contained matrix solver and bundled EISPACK. The NACA4
   outer-mold-line ordinates in `ainput.f` use the forward mean-line parabola
   and its continuous value at maximum camber. The slope used in the
-  vortex-lattice equations is unchanged. On 2026-12-13 AeroCalculator
+  vortex-lattice equations for four-digit codes is unchanged. For
+  `AFILE` and `AIRFOIL`, `ainput.f` retains 150 cosine-spaced camber
+  stations instead of interpolating 50 slopes at equal chord increments.
+  See the [mesh and loading checks](../docs/NACA_VALIDATION.md#机翼的网格与坐标).
+  On 2026-12-13 AeroCalculator
   adjusted `amake.f` and `AVL.INC` for up to 200 chordwise panels,
   including the last edge of each grid and one more section than strips
   per surface. Oversized grids stop instead of silently changing size.

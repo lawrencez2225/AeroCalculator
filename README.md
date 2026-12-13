@@ -8,7 +8,7 @@
 
 **开发版功能**　上图来自 `main` 分支。九张新插图、[新手教程](docs/screenshots/tutorial.png)、五位和 6/6A 系列翼型、面板敏感性检查及统一尺寸的输入框均在首版发布后加入。已发布的 [v0.1.0-beta.1](https://github.com/lawrencez2225/AeroCalculator/releases/tag/v0.1.0-beta.1) 仍保留原版内容。
 
-[深色首页](docs/screenshots/home-dark.png) · [小窗口中的专业模式](docs/screenshots/compact.png) · [插图与生成说明](resources/illustrations/README.md)
+[深色首页](docs/screenshots/home-dark.png) · [Windows 参数栏](docs/screenshots/naca.png) · [小窗口中的专业模式](docs/screenshots/compact.png) · [插图与生成说明](resources/illustrations/README.md)
 
 ## 安装与使用
 
@@ -45,7 +45,7 @@
 
 ![双轴分排涡扇的站位温度和性能摘要](docs/screenshots/engine.png)
 
-在翼型或机翼参数中输入 `23012`、`23112`、`63-412`、`653218` 或 `64A410`，也可点 **NACA** 选取。翼型计算可在高级参数中打开 **面板敏感性检查**。阅读[编号与两组面板的复算步骤](docs/USER_GUIDE.md#选择-naca-翼型)和[坐标检查及风洞对照](docs/NACA_VALIDATION.md)，了解哪些结论仍需实验验证。
+在翼型或机翼参数中输入 `23012`、`23112`、`63-412`、`653218` 或 `64A410`，也可点 **NACA** 选取。翼型计算可在高级参数中打开 **面板敏感性检查**，查看[两套面板的差值](docs/screenshots/sensitivity.png)。阅读[复算步骤](docs/USER_GUIDE.md#选择-naca-翼型)、[坐标检查及风洞对照](docs/NACA_VALIDATION.md)与[机翼网格检查](docs/NACA_VALIDATION.md#机翼的网格与坐标)，了解哪些结论仍需实验验证。
 
 内置燃料机理为正十二烷，不预测 NOx。可选的 UIUC 翼型坐标与 Stanford HyChem Jet-A 由用户在资源页单独下载，经过校验后安装，不随安装包分发。
 
